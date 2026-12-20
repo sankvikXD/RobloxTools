@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Releases/**</DefaultItemExcludes>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>RobloxTools.ico</ApplicationIcon>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <None Include="$(BaseIntermediateOutputPath)native\$(Configuration)\RobloxCore.dll" Link="RobloxCore.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <Target Name="BuildCore" BeforeTargets="PrepareForBuild" Inputs="RobloxCore.cpp" Outputs="$(BaseIntermediateOutputPath)native\$(Configuration)\RobloxCore.dll">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)native\$(Configuration)" />
+    <Exec Command="g++ -std=c++20 -Wall -Wextra -O2 -shared -static -o &quot;$(BaseIntermediateOutputPath)native\$(Configuration)\RobloxCore.dll&quot; RobloxCore.cpp -luser32 -lwintrust -lcrypt32"/>
+  </Target>
+</Project>

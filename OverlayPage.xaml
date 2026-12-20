@@ -1,0 +1,143 @@
+<UserControl x:Class="RobloxTools.OverlayPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#F6F7F9">
+ <UserControl.Resources><ResourceDictionary Source="Theme.xaml"/></UserControl.Resources>
+ <Grid>
+  <Grid.RowDefinitions>
+   <RowDefinition Height="34"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <Button x:Name="StartButton" DockPanel.Dock="Right" Style="{StaticResource primary}" Click="StartClick" Content="Start all" MinWidth="94"/>
+   <TextBlock x:Name="KeyTip" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource sub}" Margin="0,0,14,0" Text="F8 stops all"/>
+   <StackPanel Orientation="Horizontal">
+    <TextBlock Text="Overlay" Style="{StaticResource h1}"/>
+    <TextBlock x:Name="Count" Margin="12,2,0,0" Style="{StaticResource sub}" VerticalAlignment="Center" Text="0 attached"/>
+   </StackPanel>
+  </DockPanel>
+  <Grid Grid.Row="1" Margin="0,6,0,9">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="0.8*"/><ColumnDefinition Width="12"/>
+    <ColumnDefinition Width="0.65*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="0.55*"/>
+   </Grid.ColumnDefinitions>
+   <StackPanel>
+    <TextBlock Text="Watch text" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,3"/>
+    <Border Style="{StaticResource field}">
+     <Grid>
+      <TextBlock x:Name="WatchHint" Text="Word or phrase" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False"/>
+      <TextBox x:Name="WatchText" TextChanged="WatchChanged" MaxLength="256" AutomationProperties.Name="Watch text" ToolTip="Match a word or phrase in every attached client. Capitalization is ignored."/>
+     </Grid>
+    </Border>
+   </StackPanel>
+   <StackPanel Grid.Column="2">
+    <TextBlock Text="Discord webhook" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,3"/>
+    <Border Style="{StaticResource field}">
+     <Grid>
+      <TextBlock Text="https://discord.com/api/webhooks/…" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False" x:Name="Hint"/>
+      <PasswordBox x:Name="Hook" PasswordChanged="HookChanged" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White" AutomationProperties.Name="Shared Discord webhook"/>
+     </Grid>
+    </Border>
+   </StackPanel>
+   <StackPanel Grid.Column="4">
+    <DockPanel Margin="0,0,0,3">
+     <TextBlock x:Name="PingType" DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource muted}" VerticalAlignment="Center" Text="Optional"/>
+     <TextBlock Text="Discord ping" FontWeight="SemiBold" FontSize="12"/>
+    </DockPanel>
+    <Border Style="{StaticResource field}">
+     <Grid>
+      <TextBlock x:Name="PingHint" Text="User ID or role:ID" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False"/>
+      <TextBox x:Name="Ping" TextChanged="PingChanged" AutomationProperties.Name="Discord ping" ToolTip="Enter a user ID, role:ID or a Discord mention. Leave blank for no ping."/>
+     </Grid>
+    </Border>
+   </StackPanel>
+  </Grid>
+  <Grid Grid.Row="2">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
+   <Border Style="{StaticResource tile}" Padding="9,7,9,10">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="5,0,0,5">
+      <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xE72C;" Click="RefreshClick" ToolTip="Refresh windows" AutomationProperties.Name="Refresh windows"/>
+      <TextBlock Text="Roblox clients" Style="{StaticResource h2}"/>
+     </DockPanel>
+     <Grid>
+      <ListBox x:Name="ClientList" Background="Transparent" BorderThickness="0" Foreground="#F5F6F8" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" SelectionChanged="SelectedClient" AutomationProperties.Name="Roblox clients">
+       <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem">
+         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+         <Setter Property="Margin" Value="0,0,0,4"/>
+         <Setter Property="Template">
+          <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+           <Border x:Name="Row" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="9,7,6,7" CornerRadius="7">
+            <ContentPresenter/>
+           </Border>
+           <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#303239"/></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+             <Setter TargetName="Row" Property="Background" Value="#303A3C"/>
+             <Setter TargetName="Row" Property="BorderBrush" Value="#4C6761"/>
+            </Trigger>
+           </ControlTemplate.Triggers>
+          </ControlTemplate></Setter.Value>
+         </Setter>
+        </Style>
+       </ListBox.ItemContainerStyle>
+       <ListBox.ItemTemplate><DataTemplate>
+        <DockPanel>
+         <Button DockPanel.Dock="Right" Width="65" Height="29" Padding="0" Content="{Binding ActionLabel}" FontSize="12" Click="AttachClick"/>
+         <StackPanel>
+          <StackPanel Orientation="Horizontal">
+           <Ellipse Width="6" Height="6" Fill="{Binding Color}" Margin="0,2,7,0"/>
+           <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+          </StackPanel>
+          <TextBlock FontSize="11" Foreground="#B4BAC3" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+           <Run Text="{Binding Pid,Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding State,Mode=OneWay}"/>
+          </TextBlock>
+         </StackPanel>
+        </DockPanel>
+       </DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="NoClients" Text="No Roblox windows found" Style="{StaticResource sub}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,30"/>
+     </Grid>
+    </DockPanel>
+   </Border>
+   <Border Style="{StaticResource tile}" Grid.Column="2" Padding="14,9,14,12">
+    <Grid>
+     <StackPanel x:Name="Guide" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <TextBlock Text="Attach a client" Style="{StaticResource h2}" HorizontalAlignment="Center"/>
+      <TextBlock Text="Open Roblox Player and select Attach.&#10;Choose the text area for each window." TextAlignment="Center" Style="{StaticResource sub}" Margin="0,8,0,0"/>
+     </StackPanel>
+     <Grid x:Name="Inspector" Visibility="Collapsed">
+      <Grid.RowDefinitions>
+       <RowDefinition Height="32"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xE8A7;" Click="FocusClient" ToolTip="Show this Roblox window" AutomationProperties.Name="Show this Roblox window"/>
+       <TextBlock DockPanel.Dock="Right" Text="{Binding Counter}" FontSize="12" Foreground="{StaticResource muted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+       <TextBlock Style="{StaticResource h2}" Text="{Binding Name}"/>
+      </DockPanel>
+      <Border Grid.Row="1" Background="#1B1D21" CornerRadius="6" Margin="0,5,0,0" Padding="5">
+       <Grid>
+        <TextBlock x:Name="EmptyRegion" Style="{StaticResource sub}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="No area selected"/>
+        <Image Source="{Binding Preview}" Stretch="Uniform"/>
+       </Grid>
+      </Border>
+      <Grid Grid.Row="2" Margin="0,8,0,0">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Button x:Name="Select" Height="30" Padding="5,0" FontSize="12" Click="PickClick" Content="Select area"/>
+       <Button Grid.Column="2" x:Name="LanguageButton" Click="NextLanguage" ToolTip="Change OCR language" FontSize="12" Height="30" Padding="7,0">
+        <Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate></Button.ContentTemplate>
+       </Button>
+      </Grid>
+      <DockPanel Grid.Row="3" Margin="0,9,0,6">
+       <Button DockPanel.Dock="Right" x:Name="Single" Height="24" FontSize="12" Padding="8,0" Click="SingleClick" Content="Start client"/>
+       <TextBlock DockPanel.Dock="Right" x:Name="MatchLabel" Foreground="{StaticResource accent}" VerticalAlignment="Center" FontSize="12" Margin="0,0,10,0"/>
+       <TextBlock Text="Recognized text" VerticalAlignment="Center" FontWeight="SemiBold"/>
+      </DockPanel>
+      <Border Grid.Row="4" Background="#1B1D21" CornerRadius="6" Padding="9,5">
+       <TextBox x:Name="Recognized" Text="{Binding Text,Mode=OneWay}" TextChanged="PreviewChanged" VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="Wrap" Foreground="#C9CDD4" VerticalScrollBarVisibility="Auto"/>
+      </Border>
+      <TextBlock Grid.Row="5" x:Name="ClientError" Text="{Binding Error}" Foreground="#FFB294" FontSize="12" TextWrapping="Wrap"/>
+     </Grid>
+    </Grid>
+   </Border>
+  </Grid>
+  <TextBlock Grid.Row="3" x:Name="Detail" Style="{StaticResource sub}" Margin="1,9,0,0" Text="Leave Discord ping blank for no mention. One alert per appearance."/>
+ </Grid>
+</UserControl>
