@@ -1,4 +1,4 @@
-- Project creator — Game design, direction and development
+- [sankvikXD](https://github.com/sankvikXD) — Project creator, design and development
 - OpenAI Codex — Programming, environment design and debugging
 
 # RobloxTools
