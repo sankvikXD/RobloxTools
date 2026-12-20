@@ -11,6 +11,10 @@
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
       <Button Style="{StaticResource nav}" x:Name="AccountsTab" Click="PageClick" Tag="on" Content="Accounts"/>
       <Button Style="{StaticResource nav}" x:Name="OverlayTab" Click="PageClick" Content="Overlay"/>
+      <Grid>
+       <Button Style="{StaticResource nav}" x:Name="ResourcesTab" Click="PageClick" Content="Resources"/>
+       <Ellipse x:Name="MemoryWarning" Width="6" Height="6" Fill="#FFB294" HorizontalAlignment="Right" Margin="0,0,4,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+      </Grid>
      </StackPanel>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0" WindowChrome.IsHitTestVisibleInChrome="True">
       <Button Style="{StaticResource icon}" Content="&#xE921;" Click="Minimize" ToolTip="Minimize"/>
@@ -118,12 +122,13 @@
       <Button DockPanel.Dock="Right" x:Name="LaunchButton" Style="{StaticResource primary}" Content="Play…" Click="ChooseProfile" ToolTip="Choose the linked account to play with" Margin="8,0,0,0"/>
       <Border Style="{StaticResource field}"><Grid>
        <TextBlock Text="Game link or Place ID" TextTrimming="CharacterEllipsis" Foreground="#989CA4" VerticalAlignment="Center" x:Name="PlaceHint" IsHitTestVisible="False"/>
-       <TextBox x:Name="Place" TextChanged="PlaceChanged" AutomationProperties.Name="Game link or Place ID"/>
+       <TextBox x:Name="Place" ToolTip="Only the Place ID is saved. Clear the field to forget it." TextChanged="PlaceChanged" AutomationProperties.Name="Game link or Place ID"/>
       </Grid></Border>
      </DockPanel>
     </Grid>
    </Grid>
    <local:OverlayPage x:Name="Overlay" Grid.Row="1" Visibility="Collapsed" Margin="22,16"/>
+   <local:ResourcePage x:Name="MonitorPage" Grid.Row="1" Visibility="Collapsed" Margin="22,16"/>
    <Border Grid.Row="2" BorderBrush="{StaticResource line}" BorderThickness="0,1,0,0" Padding="22,0">
     <Grid>
      <StackPanel Orientation="Horizontal">

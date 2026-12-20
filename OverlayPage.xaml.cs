@@ -20,6 +20,20 @@ public partial class OverlayPage : UserControl
     const int StopId = 807;
     readonly Language[] languages = OcrEngine.AvailableRecognizerLanguages.ToArray();
     readonly ObservableCollection<OverlayClient> clients = [];
+    internal IReadOnlyList<OverlayClient> Clients => clients;
+    bool eco;
+    internal void SetEco(bool enabled)
+    {
+        eco = enabled;
+        UpdatePreviewStorage();
+    }
+
+    internal void UpdatePreviewStorage()
+    {
+        bool show = Visibility == Visibility.Visible && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
+        foreach (var c in clients)
+            c.SetStorage(eco, show && Selected == c);
+    }
     readonly HashSet<OverlayClient> monitors = [];
     readonly CancellationTokenSource lifetime = new();
     OverlayClient? Selected => ClientList.SelectedItem as OverlayClient;
@@ -52,7 +66,7 @@ public partial class OverlayPage : UserControl
         }
         foreach (var window in found)
             if (!clients.Any(c => c.Window == window))
-                clients.Add(new OverlayClient(nextNumber++,window));
+                clients.Add(new OverlayClient(nextNumber++,window) { Eco = eco });
         if (Selected == null && clients.Count > 0) ClientList.SelectedIndex = 0;
         Update();
     }
@@ -94,7 +108,7 @@ public partial class OverlayPage : UserControl
         Single.IsEnabled = !picking && client.Attached;
     }
 
-    void SelectedClient(object s, SelectionChangedEventArgs e) => Update();
+    void SelectedClient(object s, SelectionChangedEventArgs e) { UpdatePreviewStorage(); Update(); }
     void RefreshClick(object s, RoutedEventArgs e) => Sync(GameWindow.List());
     void FocusClient(object s, RoutedEventArgs e) => Selected?.Window.Focus();
     void HookChanged(object s, RoutedEventArgs e) => Hint.Visibility = Hook.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -179,9 +193,8 @@ public partial class OverlayPage : UserControl
             if (picker.ShowDialog() != true) { Note("Selection canceled."); return; }
             if (closed || !clients.Contains(client) || !game.Exists) return;
             var area = picker.Area;
-            var pixels = new byte[area.Width * area.Height * 4];
-            shot.CopyPixels(area,pixels,area.Width * 4,0);
-            var image = BitmapSource.Create(area.Width,area.Height,96,96,PixelFormats.Bgr32,null,pixels,area.Width * 4);
+            // Copy the region once so a small preview never retains the full screenshot.
+            var image = new WriteableBitmap(new CroppedBitmap(shot,area));
             image.Freeze();
             string text = await Recognition.Read(image,Engine(client));
             if (closed || !clients.Contains(client)) return;

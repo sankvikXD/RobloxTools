@@ -1,5 +1,6 @@
 #if DEBUG
 using System.IO;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -22,6 +23,93 @@ internal static class OverlayVerification
             Posts.Add((req.RequestUri!,json.RootElement.GetProperty("content").GetString()!,
                 json.RootElement.GetProperty("allowed_mentions").Clone()));
             return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    // Benchmark only windows created by this process. No network or saved profiles.
+    internal static async Task Benchmark(string dir)
+    {
+        using var self = Process.GetCurrentProcess();
+        using var http = new HttpClient(new Mailbox());
+        var discord = new Discord(http);
+        var destination = new DiscordTarget(new Uri("https://example.invalid"),null);
+        var areas = new[]{new Int32Rect(10,10,1860,651),new Int32Rect(10,10,1599,616)};
+        var windows = new List<Window>();
+        var clients = new List<OverlayClient>();
+        var running = new List<Task>();
+        var samples = new List<long>();
+        var scans = new int[2];
+        var misses = 0;
+        var log = Path.Combine(dir,"benchmark.txt");
+        File.WriteAllText(log,"");
+        try
+        {
+            for (int i=0;i<2;i++)
+            {
+                var win = new Window {
+                    Title="OCR benchmark", ShowActivated=false, WindowStyle=WindowStyle.None,
+                    ResizeMode=ResizeMode.NoResize, Width=1280, Height=500, Background=Brushes.White,
+                    Content = new TextBlock { Text="TEST 12345", FontFamily=new FontFamily("Arial"), FontSize=42,
+                        Foreground=Brushes.Black, VerticalAlignment=VerticalAlignment.Center, HorizontalAlignment=HorizontalAlignment.Center }
+                };
+                windows.Add(win);
+                win.Show();
+                var dpi = VisualTreeHelper.GetDpi(win);
+                win.Width = 1900/dpi.DpiScaleX;
+                win.Height = 720/dpi.DpiScaleY;
+                await Task.Delay(250);
+                var game = new GameWindow(new WindowInteropHelper(win).Handle,Environment.ProcessId);
+                using var capture = new GameCapture(game);
+                var image = await capture.Read(areas[i],default);
+                var client = new OverlayClient(i+1,game);
+                client.SetArea(capture.Width,capture.Height,areas[i],image,"");
+                client.SetStorage(true,false);
+                clients.Add(client);
+            }
+            foreach(var client in clients)
+            {
+                var engine=Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
+                running.Add(client.Run(discord,destination,engine,"12345"));
+            }
+            var clock = Stopwatch.StartNew();
+            long allocated = 0, start=0;
+            int count=0, gen2=0, tick=0;
+            TimeSpan cpu = default;
+            while (scans.Min()<16 && clock.Elapsed.TotalSeconds<55)
+            {
+                foreach (var win in windows)
+                    win.Background = new SolidColorBrush(Color.FromRgb((byte)(210+tick%45),240,245));
+                tick++;
+                await Task.Delay(100);
+                if (running.Any(t=>t.IsCompleted)) throw new Exception(string.Join(", ",clients.Select(c=>c.Error)));
+                for (int i=0;i<clients.Count;i++)
+                {
+                    if (clients[i].ScanCount>scans[i] && !clients[i].Text.Contains("12345")) misses++;
+                    scans[i]=clients[i].ScanCount;
+                }
+                if (scans.Min()<3) continue;
+                self.Refresh();
+                if (start==0)
+                {
+                    start=clock.ElapsedMilliseconds;
+                    count=scans.Sum();
+                    allocated=GC.GetTotalAllocatedBytes(true);
+                    gen2=GC.CollectionCount(2);
+                    cpu=self.TotalProcessorTime;
+                }
+                samples.Add(self.WorkingSet64);
+            }
+            int n=scans.Sum()-count;
+            if (n<=0 || scans.Min()<16) throw new Exception("Insufficient OCR samples");
+            File.AppendAllText(log,FormattableString.Invariant($"scans={n} misses={misses} avgWS_MiB={samples.Average()/1048576:F1} peakWS_MiB={samples.Max()/1048576d:F1} allocated_MiB={(GC.GetTotalAllocatedBytes(true)-allocated)/1048576d:F2} gen2={GC.CollectionCount(2)-gen2} cpuMs={(self.TotalProcessorTime-cpu).TotalMilliseconds:F0} wallMs={clock.ElapsedMilliseconds-start}"));
+            if (misses!=0) throw new Exception("Unexpected missed phrase");
+            File.AppendAllText(log,$" nativeCrop={clients.All(c=>c.NativeCrop)}");
+        }
+        finally
+        {
+            foreach(var c in clients) c.Stop();
+            await Task.WhenAll(running);
+            foreach(var win in windows) win.Close();
         }
     }
 
@@ -122,6 +210,12 @@ internal static class OverlayVerification
             if (page.Ping.IsEnabled || page.PingType.Text!="User") throw new Exception("shared ping not locked");
             await WaitFor(()=>pair.All(c=>c.Text.Contains("67890")), "nonmatching OCR");
             await Task.Delay(1300);
+            if (pair.Any(c=>c.Skipped==0)) throw new Exception("Eco mode did not skip unchanged regions");
+            if (pair[0].Preview == null || pair[1].Preview != null) throw new Exception("selected preview only");
+            main.PageClick(main.ResourcesTab,new RoutedEventArgs());
+            await WaitFor(()=>pair.All(c=>c.Preview == null),"drop background previews");
+            main.PageClick(main.OverlayTab,new RoutedEventArgs());
+            await WaitFor(()=>pair[0].Preview!=null,"restore preview on static frame");
             if (fake.Posts.Count!=0 || page.WatchText.IsEnabled) throw new Exception("nonmatching text must not be sent");
             foreach (var win in wins) ((TextBlock)win.Content).Text="TEST 12345";
             await WaitFor(() => fake.Posts.Count >= 2, "Two window OCR: " + string.Join(" ",pair.Select(c=>c.State+c.Error)));

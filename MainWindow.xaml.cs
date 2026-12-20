@@ -26,12 +26,19 @@ public partial class MainWindow : Window
     {
         store = data ?? new ProfileStore();
         InitializeComponent();
+        MonitorPage.AlertChanged = warning => {
+            MemoryWarning.Visibility = ShowIf(warning);
+            ResourcesTab.ToolTip = warning ? "Player RAM threshold reached" : null;
+        };
+        MonitorPage.Connect(Overlay,data == null ? ProfileStore.Root : null);
+        if (data == null) new SavedInputs(this,ProfileStore.Root).Connect();
         Refresh();
         Overlay.Report = (message, active) => {
             StateLabel.Text = message;
             Dot.Fill = active ? (Brush)FindResource("accent") : Brushes.Gray;
         };
         StateChanged += (_, _) => {
+            Overlay.UpdatePreviewStorage();
             Shell.Margin = WindowState == WindowState.Maximized ? new Thickness(8) : new Thickness(0);
             MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
             MaxButton.ToolTip = WindowState == WindowState.Maximized ? "Restore" : "Maximize";
@@ -40,12 +47,14 @@ public partial class MainWindow : Window
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle).AddHook(Overlay.Messages);
             UpdateGame();
-            timer.Tick += (_, _) => { UpdateGame(); UpdateCards(); };
+            MonitorPage.Sample();
+            timer.Tick += (_, _) => { UpdateGame(); MonitorPage.Sample(); UpdateCards(); };
             timer.Start();
         };
         Loaded += (_, _) => UpdateCards();
         Closing += (_, _) => {
             timer.Stop();
+            MonitorPage.Save();
             lifetime.Cancel();
             Overlay.Shutdown();
             foreach (var window in windows.Values.ToList()) window.Close();
@@ -183,12 +192,13 @@ public partial class MainWindow : Window
 
     internal void PageClick(object s, RoutedEventArgs e)
     {
-        bool over = s == OverlayTab;
-        OverlayTab.Tag = over ? "on" : null;
-        AccountsTab.Tag = !over ? "on" : null;
-        Overlay.Visibility = ShowIf(over);
-        AccountsPage.Visibility = ShowIf(!over);
-        if (!over) UpdateCards();
+        foreach (var tab in new[] { AccountsTab, OverlayTab, ResourcesTab }) tab.Tag = s == tab ? "on" : null;
+        Overlay.Visibility = ShowIf(s == OverlayTab);
+        AccountsPage.Visibility = ShowIf(s == AccountsTab);
+        MonitorPage.Visibility = ShowIf(s == ResourcesTab);
+        Overlay.UpdatePreviewStorage();
+        if (s == ResourcesTab) MonitorPage.RefreshView();
+        if (s == AccountsTab) UpdateCards();
     }
 
     void Refresh()
@@ -244,7 +254,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (nextPresence == DateTime.MaxValue) nextPresence = DateTime.UtcNow.AddMinutes(1);
+            if (nextPresence == DateTime.MaxValue) nextPresence = DateTime.UtcNow.AddMinutes(MonitorPage.Eco.IsChecked == true ? 3 : 1);
             updatingCards = false;
         }
     }

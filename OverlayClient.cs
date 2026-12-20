@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.IO.Compression;
+using System.Windows.Media;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Media.Imaging;
@@ -29,6 +31,63 @@ internal sealed class OverlayClient(int number, GameWindow window) : INotifyProp
     public string Counter => $"Sent: {sent}";
     public string Error { get; private set; } = "";
     public BitmapSource? Preview { get; private set; }
+    internal bool Eco;
+    internal long Skipped { get; private set; }
+#if DEBUG
+    internal int ScanCount { get; private set; }
+    internal bool NativeCrop { get; private set; }
+#endif
+    internal long SavedBytes => (packed == null ? 0 : (long)Area.Width*Area.Height*4-packed.Length) +
+        (Running && !Paused ? 4L*((long)Width*Height-(long)Area.Width*Area.Height) : 0);
+    byte[]? packed;
+    bool visible, packing;
+    PixelFormat format;
+
+    internal void SetStorage(bool eco, bool show)
+    {
+        Eco = eco;
+        visible = show;
+        if (show || !eco)
+        {
+            if (packed == null) return;
+            var raw = new byte[Area.Width*Area.Height*4];
+            if (!BrotliDecoder.TryDecompress(packed,raw,out var size) || size != raw.Length)
+            {
+                Detach();
+                return;
+            }
+            Preview = BitmapSource.Create(Area.Width,Area.Height,96,96,format,null,raw,Area.Width*4);
+            Preview.Freeze();
+            packed = null;
+            Notify();
+        }
+        else PackIdle();
+    }
+
+    async void PackIdle()
+    {
+        if (packing || Running || visible || !Eco || Preview is not { IsFrozen:true } image ||
+            image.Format.BitsPerPixel != 32 || image.PixelWidth != Area.Width || image.PixelHeight != Area.Height) return;
+        int stride = Area.Width*4, length = stride*Area.Height;
+        if (length < 65536 || length > 32*1024*1024) return;
+        packing = true;
+        try
+        {
+            var compressed = await Task.Run(() => {
+                var pixels = new byte[length];
+                image.CopyPixels(pixels,stride,0);
+                var output = new byte[length*3/4];
+                return BrotliEncoder.TryCompress(pixels,output,out var count,1,20) ? output[..count] : null;
+            });
+            if (compressed == null || Preview != image || Running || !Eco || visible) return;
+            format = image.Format;
+            packed = compressed;
+            Preview = null;
+            Notify();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or System.Runtime.InteropServices.COMException) { }
+        finally { packing = false; }
+    }
     int sent;
     CancellationTokenSource? run;
 
@@ -47,15 +106,18 @@ internal sealed class OverlayClient(int number, GameWindow window) : INotifyProp
 
     public void UpdatePreview(BitmapSource preview, string text)
     {
+        packed = null;
         Preview = preview;
         Text = text;
         Error = "";
         Notify();
+        PackIdle();
     }
 
     public void Detach()
     {
         Stop();
+        packed = null;
         Preview = null;
         Text = Error = "";
         Area = Int32Rect.Empty;
@@ -70,6 +132,7 @@ internal sealed class OverlayClient(int number, GameWindow window) : INotifyProp
         if (Running || !Attached || !Window.Exists) return;
         using var session = new CancellationTokenSource();
         run = session;
+        Skipped = 0;
         sent = 0;
         Error = "";
         Notify();
@@ -92,6 +155,7 @@ internal sealed class OverlayClient(int number, GameWindow window) : INotifyProp
             run = null;
             Paused = false;
             Notify();
+            PackIdle();
         }
     }
 
@@ -110,41 +174,65 @@ internal sealed class OverlayClient(int number, GameWindow window) : INotifyProp
             }
 
             if (Paused) { Paused = false; Notify(); }
-            using var capture = new GameCapture(Window);
+            using var capture = new GameCapture(Window,watching:true);
             if (capture.Width != Width || capture.Height != Height) throw new SizeChangedException();
-            BitmapSource? lastFrame = null;
-            while (Window.Exists && !Window.Minimized)
+            try
             {
-                token.ThrowIfCancellationRequested();
-                BitmapSource frame;
-                var area = Area;
-                try { frame = await Task.Run(() => capture.Read(area,token),token); }
-                catch (Exception) when (Window.Minimized && !token.IsCancellationRequested) { break; }
-                if (frame != lastFrame)
+                while (Window.Exists && !Window.Minimized)
                 {
-                    var text = await Task.Run(() => Recognition.Read(frame,engine),token);
+                    token.ThrowIfCancellationRequested();
+                    var area = Area;
+                    bool compare = Eco, show = visible;
+                    (string? Text,BitmapSource? Preview) scan;
+                    try { scan = await Task.Run(() => capture.Scan(area,engine,token,compare,show),token); }
+                    catch (Exception) when (Window.Minimized && !token.IsCancellationRequested) { break; }
                     token.ThrowIfCancellationRequested();
                     if (!Window.Exists || Window.Minimized) break;
-                    lastFrame = frame;
-                    Preview = frame;
-                    Text = text;
-                    PropertyChanged?.Invoke(this,new(nameof(Preview)));
-                    PropertyChanged?.Invoke(this,new(nameof(Text)));
-                }
-                if (watch.ShouldAlert(Text))
-                {
-                    bool delivered = await discord.SendForClient(target, alert,
-                        () => Attached && Window.Exists && !Window.Minimized && !capture.Resized, token);
-                    token.ThrowIfCancellationRequested();
-                    if (delivered)
+                    if (Preview != scan.Preview)
                     {
-                        watch.Delivered();
-                        sent++;
-                        PropertyChanged?.Invoke(this,new(nameof(Counter)));
+                        Preview = scan.Preview;
+                        PropertyChanged?.Invoke(this,new(nameof(Preview)));
                     }
+                    if (scan.Text != null)
+                    {
+                        packed = null;
+#if DEBUG
+                        ScanCount++;
+                        NativeCrop = capture.UsingStaging;
+#endif
+                        if (Text != scan.Text)
+                        {
+                            Text = scan.Text;
+                            PropertyChanged?.Invoke(this,new(nameof(Text)));
+                        }
+                    }
+                    else if (compare) Skipped++;
+                    if (watch.ShouldAlert(Text))
+                    {
+                        bool delivered = await discord.SendForClient(target, alert,
+                            () => Attached && Window.Exists && !Window.Minimized && !capture.Resized, token);
+                        token.ThrowIfCancellationRequested();
+                        if (delivered)
+                        {
+                            watch.Delivered();
+                            sent++;
+                            PropertyChanged?.Invoke(this,new(nameof(Counter)));
+                        }
+                    }
+                    await Task.Delay(950,token);
                 }
-                await Task.Delay(950,token);
+            }
+            finally
+            {
+                // Keep one last image for a stopped client and for re-reading in another language.
+                if (Attached && Preview == null && !capture.Resized && capture.Snapshot() is { } last)
+                {
+                    Preview = last;
+                    packed = null;
+                    Notify();
+                }
             }
         }
     }
 }
+

@@ -8,6 +8,16 @@ try {
     $work = Join-Path $PWD ('obj/setup-' + [guid]::NewGuid().ToString('N').Substring(0,8))
     $payload = Join-Path $work 'RobloxTools'
     $output = Join-Path $PWD "Releases/v$version/02-Release"
+    $ui = 'obj/wix/.wix/extensions/WixToolset.UI.wixext/5.0.2/wixext5/WixToolset.UI.wixext.dll'
+    if (!(Test-Path -LiteralPath $ui)) {
+        $tool = (Get-Command $Wix -ErrorAction Stop).Source
+        New-Item 'obj/wix' -ItemType Directory -Force | Out-Null
+        Push-Location 'obj/wix'
+        try {
+            & $tool extension add WixToolset.UI.wixext/5.0.2
+            if ($LASTEXITCODE) { throw 'WiX UI extension download failed.' }
+        } finally { Pop-Location }
+    }
     $name = "RobloxTools-$version-win-x64"
     $publish = @('publish','RobloxTools.csproj','-c','Release','-r','win-x64','--self-contained','true',
                  '-p:DebugType=None','-p:SatelliteResourceLanguages=en','-o',$payload)
@@ -35,7 +45,7 @@ try {
     Copy-Item "$desktop/LICENSE" "$notices/WindowsDesktop-LICENSE.txt"
     Copy-Item README.md $payload
     New-Item "$payload/docs" -ItemType Directory | Out-Null
-    Copy-Item docs/accounts.png,docs/overlay.png "$payload/docs"
+    Copy-Item docs/accounts.png,docs/overlay.png,docs/resources.png,docs/ram-history.png "$payload/docs"
     foreach ($required in 'RobloxTools.exe','RobloxCore.dll','RobloxTools.dll','WebView2Loader.dll','coreclr.dll','PresentationFramework.dll') {
         if (!(Test-Path -LiteralPath "$payload/$required")) { throw "Missing $required" }
     }
@@ -77,13 +87,21 @@ try {
       '<RegistryValue Root="HKCU" Key="Software\RobloxTools\Setup" Name="Directories" Type="integer" Value="1" KeyPath="yes"/>'
       $cleanup
       '</Component></ComponentGroup></Fragment></Wix>') | Set-Content "$work/Payload.wxs" -Encoding utf8
-    & $Wix build installer/RobloxTools.wxs "$work/Payload.wxs" -arch x64 -d "Version=$version" -d "PayloadDir=$payload" -intermediateFolder "$work/intermediate" -o "$work/$name.msi"
+    & $Wix build installer/RobloxTools.wxs "$work/Payload.wxs" -ext $ui -arch x64 -d "Version=$version" -d "PayloadDir=$payload" -intermediateFolder "$work/intermediate" -o "$work/$name.msi"
     if ($LASTEXITCODE) { throw 'WiX build failed.' }
 
     # Extract the embedded cabinet and compare every file with the portable build.
     & $Wix msi decompile "$work/$name.msi" -x "$work/extract" -o "$work/Check.wxs"
     if ($LASTEXITCODE) { throw 'MSI extraction failed.' }
     $xml = [xml](Get-Content "$work/Check.wxs" -Raw)
+    foreach ($dialog in 'WelcomeDlg','VerifyReadyDlg','ProgressDlg','ExitDialog','SetupFailure','MaintenanceTypeDlg') {
+        if (!$xml.SelectSingleNode("//*[local-name()='Dialog' and @Id='$dialog']")) {
+            throw "Missing setup dialog $dialog"
+        }
+    }
+    if (!$xml.SelectSingleNode("//*[local-name()='Property' and @Id='MsiLogging' and @Value]")) {
+        throw 'Missing MSI logging configuration.'
+    }
     $links = $xml.SelectNodes("//*[local-name()='Shortcut']")
     foreach ($folder in 'DesktopFolder','ProgramMenuFolder') {
         if (!($links | Where-Object { $_.Directory -eq $folder -and $_.Target -eq '[#AppExe]' })) { throw "Missing shortcut in $folder" }

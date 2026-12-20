@@ -7,6 +7,60 @@
 #include <string>
 #include <wintrust.h>
 #include <softpub.h>
+#include <d3d11_4.h>
+#include <wrl/client.h>
+#include <cstring>
+
+// This texture belongs to the launcher's Windows Graphics Capture session.
+// One staging texture per session, sized to the OCR region. Return -1 to use
+// the WinRT fallback, 0 for identical pixels and 1 for an updated image.
+extern "C" __declspec(dllexport) int CopyCaptureRegion(
+    ID3D11Texture2D* source, ID3D11Texture2D** staging, UINT x, UINT y, UINT w, UINT h,
+    BYTE* output, UINT pitch, UINT capacity, BOOL compare) {
+    using Microsoft::WRL::ComPtr;
+    if (!source || !staging || !output || !w || !h || w > pitch / 4 ||
+        (h - 1ULL) * pitch + w * 4ULL > capacity) return -1;
+    D3D11_TEXTURE2D_DESC desc{};
+    source->GetDesc(&desc);
+    if (desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM || desc.SampleDesc.Count != 1 ||
+        w > desc.Width || h > desc.Height || x > desc.Width - w || y > desc.Height - h) return -1;
+    ComPtr<ID3D11Device> device;
+    source->GetDevice(device.GetAddressOf());
+    ComPtr<ID3D11DeviceContext> context;
+    device->GetImmediateContext(context.GetAddressOf());
+    if (!*staging) {
+        ComPtr<ID3D11Multithread> threading;
+        if (FAILED(context.As(&threading))) return -1;
+        threading->SetMultithreadProtected(TRUE);
+        D3D11_TEXTURE2D_DESC cpu{};
+        cpu.Width = w;
+        cpu.Height = h;
+        cpu.MipLevels = cpu.ArraySize = cpu.SampleDesc.Count = 1;
+        cpu.Format = desc.Format;
+        cpu.Usage = D3D11_USAGE_STAGING;
+        cpu.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(device->CreateTexture2D(&cpu, nullptr, staging))) return -1;
+    } else {
+        D3D11_TEXTURE2D_DESC existing{};
+        (*staging)->GetDesc(&existing);
+        if (existing.Width != w || existing.Height != h) return -1;
+    }
+    D3D11_BOX box{x,y,0,x+w,y+h,1};
+    context->CopySubresourceRegion(*staging,0,0,0,0,source,0,&box);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context->Map(*staging,0,D3D11_MAP_READ,0,&mapped))) return -1;
+    const auto pixels = static_cast<const BYTE*>(mapped.pData);
+    bool changed = !compare;
+    for (UINT i=0; i<h; ++i) {
+        const auto src = pixels + size_t(i)*mapped.RowPitch;
+        auto dst = output + size_t(i)*pitch;
+        if (!changed && std::memcmp(src,dst,w*4)==0) continue;
+        std::memcpy(dst,src,w*4);
+        changed = true;
+    }
+    context->Unmap(*staging,0);
+    return changed ? 1 : 0;
+}
 
 // Verify the installed executable before starting it. No shell, browser data,
 // free-form command line or authentication parameters cross the native API.

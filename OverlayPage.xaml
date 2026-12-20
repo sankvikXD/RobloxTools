@@ -31,7 +31,7 @@
     <Border Style="{StaticResource field}">
      <Grid>
       <TextBlock Text="https://discord.com/api/webhooks/…" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False" x:Name="Hint"/>
-      <PasswordBox x:Name="Hook" PasswordChanged="HookChanged" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White" AutomationProperties.Name="Shared Discord webhook"/>
+      <PasswordBox x:Name="Hook" ToolTip="Saved encrypted for this Windows user. Clear the field to forget it." PasswordChanged="HookChanged" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White" AutomationProperties.Name="Shared Discord webhook"/>
      </Grid>
     </Border>
    </StackPanel>

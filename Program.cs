@@ -18,11 +18,17 @@ public static class Program
         }
         var app = new Application();
 #if DEBUG
-        if (args is ["--verify", var dir])
+        if (args is ["--verify" or "--benchmark", var dir])
         {
+            Directory.CreateDirectory(dir);
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             app.Startup += async (_, _) => {
-                try { await Verification.Run(dir); app.Shutdown(); }
+                try
+                {
+                    if (args[0] == "--benchmark") await OverlayVerification.Benchmark(dir);
+                    else await Verification.Run(dir);
+                    app.Shutdown();
+                }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(dir,"error.log"), ex.ToString()); app.Shutdown(1); }
             };
             app.Run();

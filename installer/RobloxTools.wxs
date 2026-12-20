@@ -2,11 +2,59 @@
   <Package Name="RobloxTools" Manufacturer="RobloxTools" Version="$(var.Version)"
            UpgradeCode="BEEF1815-AADD-4044-A9C1-D6DC39376443"
            Scope="perUser" InstallerVersion="500" Language="1033">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of RobloxTools is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of RobloxTools is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="AppIcon.exe" SourceFile="RobloxTools.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="MsiLogging" Value="iwea" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Open RobloxTools from your desktop or the Start menu." />
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <DialogRef Id="ErrorDlg" />
+      <Dialog Id="SetupFailure" Width="370" Height="205" Title="[ProductName] Setup">
+        <Control Id="Heading" Type="Text" X="16" Y="15" Width="338" Height="24"
+                 Text="{\WixUI_Font_Bigger}RobloxTools setup could not finish" />
+        <Control Id="Details" Type="Text" X="16" Y="45" Width="338" Height="33"
+                 Text="Close RobloxTools and try again. If the problem continues, note the Windows Installer error code. You can also use the portable ZIP." />
+        <Control Id="LogLabel" Type="Text" X="16" Y="86" Width="338" Height="22"
+                 Text="{\WixUI_Font_Title}Setup log (when available)" />
+        <Control Id="LogPath" Type="Text" X="16" Y="105" Width="338" Height="40"
+                 Text="[MsiLogFileLocation]" />
+        <Control Id="Privacy" Type="Text" X="16" Y="146" Width="338" Height="16"
+                 Text="The log may include personal file paths. Keep it private." />
+        <Control Id="Line" Type="Line" X="0" Y="168" Width="370" Height="0" />
+        <Control Id="Close" Type="PushButton" X="298" Y="178" Width="56" Height="17"
+                 Default="yes" Cancel="yes" Text="Close">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="DiskCostDlg" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Condition="NOT Installed OR PATCH" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Condition="Installed AND NOT PATCH" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+    </UI>
+    <InstallUISequence>
+      <Show Dialog="SetupFailure" OnExit="error" />
+    </InstallUISequence>
+    <AdminUISequence>
+      <Show Dialog="SetupFailure" OnExit="error" />
+    </AdminUISequence>
+    <UIRef Id="WixUI_Common" />
     <Property Id="OSBUILD">
       <RegistrySearch Id="CurrentBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
                       Name="CurrentBuildNumber" Type="raw" Bitness="always64" />

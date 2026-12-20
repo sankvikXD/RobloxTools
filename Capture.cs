@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Channels;
 using System.Windows;
 using System.Windows.Media;
@@ -88,12 +87,19 @@ internal sealed class GameCapture : IDisposable
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest }, f => f.Dispose());
     BitmapSource? previous;
     Int32Rect previousArea;
-    readonly byte[] buffer;
+    SoftwareBitmap? region;
+    nint staging;
+    bool useStaging;
+    internal bool UsingStaging => staging != 0 && useStaging;
+    internal int BufferBytes => region == null ? 0 : checked(region.PixelWidth*region.PixelHeight*4);
+    [ComImport, Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMemoryBufferByteAccess { void GetBuffer(out nint address, out uint size); }
     public readonly int Width, Height;
     internal volatile bool Resized;
 
-    public GameCapture(GameWindow game)
+    public GameCapture(GameWindow game, bool watching = false)
     {
+        useStaging = watching;
         if (!game.Exists || !GraphicsCaptureSession.IsSupported()) throw new InvalidOperationException();
         var factory = GraphicsCaptureItem.As<ICaptureInterop>();
         var ptr = factory.CreateForWindow(game.Handle, new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760"));
@@ -102,13 +108,13 @@ internal sealed class GameCapture : IDisposable
         finally { Marshal.Release(ptr); }
         Width = item.Size.Width;
         Height = item.Size.Height;
-        buffer = new byte[checked(Width * Height * 4)];
         device = CreateDevice();
         try
         {
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
             session = pool.CreateCaptureSession(item);
             session.IsCursorCaptureEnabled = false;
+            if (watching) LimitFrameRate(session);
             pool.FrameArrived += Arrived;
             session.StartCapture();
         }
@@ -127,18 +133,67 @@ internal sealed class GameCapture : IDisposable
         catch (Exception e) { frames.Writer.TryComplete(e); }
     }
 
-    public async Task<BitmapSource> Read(Int32Rect area, CancellationToken token)
+    // WinRT IGraphicsCaptureSession5 extends IInspectable. Keep the 19041 SDK
+    // target and query this optional interface only on systems that expose it.
+    [ComImport, Guid("67C0EA62-1F85-5061-925A-239BE0AC09CB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ICaptureInterval
+    {
+        void GetIids(out uint count, out nint ids);
+        void GetRuntimeClassName(out nint name);
+        void GetTrustLevel(out int level);
+        long GetMinUpdateInterval();
+        void SetMinUpdateInterval(long ticks);
+    }
+
+    static void LimitFrameRate(GraphicsCaptureSession session)
+    {
+        if (!Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent(
+            "Windows.Graphics.Capture.GraphicsCaptureSession","MinUpdateInterval")) return;
+        try { session.As<ICaptureInterval>().SetMinUpdateInterval(TimeSpan.FromMilliseconds(125).Ticks); }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or NotSupportedException) { }
+    }
+
+    public async Task<BitmapSource> Read(Int32Rect area, CancellationToken token, bool compare = false)
+    {
+        if (area.IsEmpty) area = new Int32Rect(0,0,Width,Height);
+        if (previous != null && previousArea == new Int32Rect(0,0,Width,Height) && previousArea != area &&
+            !frames.Reader.TryPeek(out _) && !Resized && !frames.Reader.Completion.IsCompleted)
+        {
+            token.ThrowIfCancellationRequested();
+            var crop = new CroppedBitmap(previous,area);
+            crop.Freeze();
+            return crop;
+        }
+        await Update(area,token,compare);
+        return Snapshot()!;
+    }
+
+    // One consumer per session. Always finish OCR before writing the next crop.
+    internal async Task<(string? Text,BitmapSource? Preview)> Scan(Int32Rect area, OcrEngine engine,
+        CancellationToken token, bool compare, bool show)
+    {
+        bool changed = await Update(area,token,compare);
+        string? text = null;
+        if (changed)
+        {
+            int side = Math.Max(area.Width,area.Height);
+            text = side >= 1200 && side <= OcrEngine.MaxImageDimension
+                ? await Recognition.Read(region!,engine)
+                : await Recognition.Read(Snapshot()!,engine);
+        }
+        if (!show) previous = null;
+        return (text,show ? Snapshot() : null);
+    }
+
+    async Task<bool> Update(Int32Rect area, CancellationToken token, bool compare)
     {
         token.ThrowIfCancellationRequested();
         if (Resized) throw new SizeChangedException();
-        if (area.IsEmpty) area = new Int32Rect(0,0,Width,Height);
+        if (area.X < 0 || area.Y < 0 || area.Width <= 0 || area.Height <= 0 ||
+            area.X > Width-area.Width || area.Y > Height-area.Height) throw new ArgumentOutOfRangeException(nameof(area));
         if (!frames.Reader.TryRead(out var frame))
         {
-            if (previous != null && !frames.Reader.Completion.IsCompleted)
-            {
-                if (previousArea == area) return previous;
-                if (previousArea.Width == Width && previousArea.Height == Height) return new CroppedBitmap(previous,area);
-            }
+            if (region != null && previousArea == area && !frames.Reader.Completion.IsCompleted) return false;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
             limit.CancelAfter(3500);
             frame = await frames.Reader.ReadAsync(limit.Token);
@@ -146,24 +201,114 @@ internal sealed class GameCapture : IDisposable
         using (frame)
         {
             if (frame.ContentSize.Width != Width || frame.ContentSize.Height != Height) throw new SizeChangedException();
-            using var bitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface);
-            token.ThrowIfCancellationRequested();
-            bitmap.CopyToBuffer(buffer.AsBuffer());
-            int stride = area.Width * 4;
-            if (area.Width != Width || area.Y != 0)
-                for (int i = 0; i < area.Height; ++i)
-                    Buffer.BlockCopy(buffer, ((area.Y + i) * Width + area.X) * 4, buffer, i * stride, stride);
-            previous = BitmapSource.Create(area.Width, area.Height, 96, 96, PixelFormats.Bgr32, null, buffer, stride);
-            previous.Freeze();
-            previousArea = area;
-            return previous;
+            if (region == null || previousArea != area)
+            {
+                ReleaseStaging();
+                region?.Dispose();
+                region = new SoftwareBitmap(BitmapPixelFormat.Bgra8,area.Width,area.Height,BitmapAlphaMode.Ignore);
+                previousArea = area;
+                compare = false;
+            }
+            using var surface = frame.Surface;
+            int copied = useStaging ? TryCopy(surface,area,region,compare) : -1;
+            if (copied == 0) return false;
+            if (copied < 0)
+            {
+                useStaging = false;
+                ReleaseStaging();
+                using var bitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(surface);
+                token.ThrowIfCancellationRequested();
+                if (!CopyRegion(bitmap,area,region,compare)) return false;
+            }
+            previous = null;
+            return true;
         }
+    }
+
+    [ComImport, Guid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDxgiAccess { nint GetInterface(in Guid iid); }
+
+    [DllImport("RobloxCore.dll")]
+    static extern int CopyCaptureRegion(nint texture,ref nint staging,int x,int y,int width,int height,
+        nint output,int pitch,int capacity,bool compare);
+
+    int TryCopy(IDirect3DSurface surface,Int32Rect area,SoftwareBitmap target,bool compare)
+    {
+        nint texture = 0;
+        try
+        {
+            texture = surface.As<IDxgiAccess>().GetInterface(new Guid("6F15AAF2-D208-4E89-9AB4-489535D34F9C"));
+            using var output = target.LockBuffer(BitmapBufferAccessMode.ReadWrite);
+            using var reference = output.CreateReference();
+            var plane = output.GetPlaneDescription(0);
+            var ptr = Pixels(reference,plane,area.Width,area.Height);
+            return CopyCaptureRegion(texture,ref staging,area.X,area.Y,area.Width,area.Height,ptr,plane.Stride,
+                checked((area.Height-1)*plane.Stride+area.Width*4),compare);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or EntryPointNotFoundException)
+        {
+            return -1;
+        }
+        finally { if (texture != 0) Marshal.Release(texture); }
+    }
+
+    void ReleaseStaging()
+    {
+        if (staging != 0) Marshal.Release(staging);
+        staging = 0;
+    }
+
+    // The returned address is valid only for the lifetime of the locked reference.
+    internal static nint Pixels(Windows.Foundation.IMemoryBufferReference reference,
+        BitmapPlaneDescription plane,int width,int height)
+    {
+        reference.As<IMemoryBufferByteAccess>().GetBuffer(out var address,out var size);
+        if (address == 0 || plane.StartIndex < 0 || plane.Stride < width*4L ||
+            plane.StartIndex+(height-1L)*plane.Stride+width*4L > size) throw new SizeChangedException();
+        return address + plane.StartIndex;
+    }
+
+    static unsafe bool CopyRegion(SoftwareBitmap source, Int32Rect area, SoftwareBitmap target,bool compare)
+    {
+        using var input = source.LockBuffer(BitmapBufferAccessMode.Read);
+        using var output = target.LockBuffer(BitmapBufferAccessMode.ReadWrite);
+        using var src = input.CreateReference();
+        using var dst = output.CreateReference();
+        var a = input.GetPlaneDescription(0);
+        var b = output.GetPlaneDescription(0);
+        var start = (byte*)Pixels(src,a,area.X+area.Width,area.Y+area.Height) + (long)area.Y*a.Stride + area.X*4;
+        var dest = (byte*)Pixels(dst,b,area.Width,area.Height);
+        int stride = checked(area.Width*4);
+        for (int y=0;y<area.Height;y++)
+        {
+            var line = new ReadOnlySpan<byte>(start+(long)y*a.Stride,stride);
+            var row = new Span<byte>(dest+(long)y*b.Stride,stride);
+            if (compare && line.SequenceEqual(row)) continue;
+            compare = false;
+            line.CopyTo(row);
+        }
+        return !compare;
+    }
+
+    internal BitmapSource? Snapshot()
+    {
+        if (previous != null || region == null) return previous;
+        using var locked = region.LockBuffer(BitmapBufferAccessMode.Read);
+        using var reference = locked.CreateReference();
+        var plane = locked.GetPlaneDescription(0);
+        var pixels = Pixels(reference,plane,region.PixelWidth,region.PixelHeight);
+        previous = BitmapSource.Create(region.PixelWidth,region.PixelHeight,96,96,PixelFormats.Bgr32,null,
+            pixels,checked((region.PixelHeight-1)*plane.Stride+region.PixelWidth*4),plane.Stride);
+        previous.Freeze();
+        return previous;
     }
     public void Dispose()
     {
         if (pool != null) pool.FrameArrived -= Arrived;
         frames.Writer.TryComplete();
         while (frames.Reader.TryRead(out var pending)) pending.Dispose();
+        region?.Dispose();
+        ReleaseStaging();
         session?.Dispose();
         pool?.Dispose();
         device?.Dispose();
@@ -180,9 +325,19 @@ internal static class Recognition
         double scale = Math.Min(maxSide < 1200 ? 2 : 1, (double)OcrEngine.MaxImageDimension / maxSide);
         if (scale != 1) source = new TransformedBitmap(source, new ScaleTransform(scale, scale));
         int w = source.PixelWidth, h = source.PixelHeight;
-        byte[] pixels = new byte[w * h * 4];
-        source.CopyPixels(pixels, w * 4, 0);
-        using var image = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Ignore);
+        using var image = new SoftwareBitmap(BitmapPixelFormat.Bgra8,w,h,BitmapAlphaMode.Ignore);
+        using (var locked = image.LockBuffer(BitmapBufferAccessMode.Write))
+        using (var reference = locked.CreateReference())
+        {
+            var plane = locked.GetPlaneDescription(0);
+            var pixels = GameCapture.Pixels(reference,plane,w,h);
+            source.CopyPixels(Int32Rect.Empty,pixels,checked((h-1)*plane.Stride+w*4),plane.Stride);
+        }
+        return await Read(image,engine);
+    }
+
+    public static async Task<string> Read(SoftwareBitmap image, OcrEngine engine)
+    {
         var result = await engine.RecognizeAsync(image);
         return string.Join("\n", result.Lines.Select(line => line.Text));
     }
