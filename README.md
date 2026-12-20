@@ -1,3 +1,6 @@
+- [sankvikXD](https://github.com/sankvikXD) — Project creator, design and development
+- OpenAI Codex — AI-assisted development, programming and debugging
+
 # RobloxTools
 
 RobloxTools is a Windows desktop app for managing Roblox accounts and getting Discord alerts when a phrase appears in a game. Each account opens in a separate WebView2 profile. The optional overlay reads a region you select using Windows OCR.
