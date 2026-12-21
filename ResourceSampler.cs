@@ -3,13 +3,13 @@ using Microsoft.Win32.SafeHandles;
 
 namespace RobloxTools;
 
-internal record ProcessReading(string Name, int Pid, string Activity, double? Cpu, long? Bytes, long Created = 0)
+internal record ProcessReading(string Name, int Pid, string Activity, double? Cpu, long? Bytes, long Created = 0, long? Private = null, GpuUsage? Gpu = null, bool Foreground = false)
 {
     internal (int Pid,long Created) Key => (Pid,Created);
     internal bool Player => Pid > 0 && Pid != Environment.ProcessId && Created > 0;
 }
 internal record TrimResult(string Message, long? Before = null, long? After = null, bool Skipped = false);
-internal record ResourceSample(long Time, double? Cpu, long Physical, long Used, ProcessReading[] Rows)
+internal record ResourceSample(long Time, double? Cpu, long Physical, long Used, ProcessReading[] Rows,GpuUsage? Gpu=null)
 {
     internal double? MemoryPercent => Physical > 0 ? 100.0 * Used / Physical : null;
 }
@@ -28,7 +28,15 @@ internal sealed class ResourceSampler
     struct Counters
     {
         public uint Size, Faults;
-        public nuint Peak, WorkingSet, PagedPeak, Paged, NonPagedPeak, NonPaged, Page, PagePeak;
+        public nuint Peak, WorkingSet, PagedPeak, Paged, NonPagedPeak, NonPaged, Page, PagePeak, PrivateUsage;
+    }
+
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint window,out int pid);
+    internal static int ForegroundPid()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(),out var pid);
+        return pid;
     }
 
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemoryStatus info);
@@ -55,6 +63,7 @@ internal sealed class ResourceSampler
             !QueryFullProcessImageName(handle,0,path,ref length) ||
             !new string(path,0,length).EndsWith(@"\RobloxPlayerBeta.exe",StringComparison.OrdinalIgnoreCase) ||
             !window.Exists || !GameWindow.List().Contains(window)) return new(changed);
+        if (threshold>0 && row.Pid==ForegroundPid()) return new("Active Player protected.",Skipped:true);
         return TrimWorkingSet(handle,row.Name,threshold,token);
     }
 
@@ -103,15 +112,20 @@ internal sealed class ResourceSampler
         if (!GlobalMemoryStatusEx(ref ram)) ram = default;
         var current = new Dictionary<int,(long,long)>();
         var rows = new List<ProcessReading>();
+        int foreground = ForegroundPid();
         void Measure(int pid, string name, string activity)
         {
             double? load = null;
-            long? bytes = null;
+            long? bytes = null, committed = null;
             using var handle = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
             if (!handle.IsInvalid)
             {
                 var info = new Counters { Size = (uint)Marshal.SizeOf<Counters>() };
-                if (K32GetProcessMemoryInfo(handle, ref info, info.Size)) bytes = (long)info.WorkingSet;
+                if (K32GetProcessMemoryInfo(handle, ref info, info.Size))
+                {
+                    bytes = (long)info.WorkingSet;
+                    committed = (long)info.PrivateUsage;
+                }
                 if (GetProcessTimes(handle, out var start, out _, out var k, out var u))
                 {
                     if (prior.TryGetValue(pid,out var old) && old.Start == start)
@@ -119,7 +133,7 @@ internal sealed class ResourceSampler
                     current[pid] = (start,k + u);
                 }
             }
-            rows.Add(new(name,pid,activity,load,bytes,current.GetValueOrDefault(pid).Item1));
+            rows.Add(new(name,pid,activity,load,bytes,current.GetValueOrDefault(pid).Item1,committed,null,pid==foreground));
         }
         Measure(Environment.ProcessId,"RobloxTools","Launcher");
         foreach (var group in clients.GroupBy(c => c.Window.Pid))

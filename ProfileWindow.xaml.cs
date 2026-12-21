@@ -9,7 +9,8 @@ public partial class ProfileWindow : Window
 {
     const string HomeUrl = "https://www.roblox.com/home";
     readonly Guid id;
-    readonly string start;
+    string start;
+    Func<Profile, string?>? repair;
     readonly Func<Profile, string?> save;
     Profile? account;
     bool closed, checking, deleting;
@@ -20,6 +21,7 @@ public partial class ProfileWindow : Window
     internal Action<CoreWebView2>? ConfigureTestIdentity;
 #endif
     public Guid Id => id;
+    internal bool Repairing => repair != null;
 
     public ProfileWindow(Profile? profile, string? game, Func<Profile, string?> save)
     {
@@ -115,7 +117,7 @@ public partial class ProfileWindow : Window
     async void CheckLaunch(object? sender, CoreWebView2LaunchingExternalUriSchemeEventArgs e)
     {
         e.Cancel = true;
-        if (closed || verifyingLaunch || account == null) return;
+        if (closed || verifyingLaunch || account == null || repair != null) return;
         if (!Allowed(e.InitiatingOrigin) || !ProfilePlay.IsGameLaunch(e.Uri))
         {
             if (Player(e.Uri)) BlockDesktopLink();
@@ -131,7 +133,7 @@ public partial class ProfileWindow : Window
             await Task.Yield();
             if (closed) return;
             bool matches = await MatchesWindowAccount(token);
-            if (closed || current != navigation) return;
+            if (closed || current != navigation || repair != null) return;
             if (!matches)
             {
                 Warn($"Launch blocked. Sign in as {expected.Handle} in this profile and try again.");
@@ -165,7 +167,22 @@ public partial class ProfileWindow : Window
         return await session.Matches(expected, token);
     }
 
-    internal void Browse(string url) => Web.CoreWebView2?.Navigate(url);
+    internal void Browse(string url)
+    {
+        start = url;
+        Web.CoreWebView2?.Navigate(url);
+    }
+
+    internal void BeginRepair(Func<Profile, string?> onVerified)
+    {
+        if (account == null || checking || closed) return;
+        repair = onVerified;
+        Title = $"Repair {account.Handle}  ·  RobloxTools";
+        Bind.Visibility = Visibility.Visible;
+        Bind.Content = "Verify account";
+        Bind.IsEnabled = false;
+        Browse("https://www.roblox.com/login");
+    }
 
     static bool Allowed(string value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var u) && u.Scheme == "https" && u.IsDefaultPort &&
@@ -190,25 +207,28 @@ public partial class ProfileWindow : Window
                 Warn("Could not load the page. Check your connection and click Reload.");
             return;
         }
-        Info.Text = account == null ? "Sign in to Roblox, then click “Link account”." :
+        Info.Text = repair != null ? $"Sign in as {account!.Handle}, then click “Verify account”." :
+            account == null ? "Sign in to Roblox, then click “Link account”." :
             account.Handle + "   /   " + new Uri(Web.CoreWebView2.Source).Host;
     }
 
     async void Link(object sender, RoutedEventArgs e)
     {
-        if (checking || closed || account != null || Web.CoreWebView2 == null) return;
+        if (checking || closed || (account != null && repair == null) || Web.CoreWebView2 == null) return;
         checking = true;
         Bind.IsEnabled = false;
-        Bind.Content = "Linking…";
+        Bind.Content = repair == null ? "Linking…" : "Verifying…";
         Notice.Visibility = Visibility.Collapsed;
         try
         {
+            var current = navigation;
             var (status, profile) = await CheckIdentity(lifetime.Token);
-            if (closed) return;
+            if (closed || current != navigation) return;
             if (profile == null)
             {
                 Warn(status switch
                 {
+                    401 when repair != null => $"Finish signing in as {account!.Handle}, then verify again.",
                     401 => "Finish signing in to Roblox, then click “Link account” again.",
                     429 => "Roblox received too many requests. Wait a minute and try again.",
                     200 => "Roblox returned an unexpected account response. Please try again.",
@@ -216,12 +236,17 @@ public partial class ProfileWindow : Window
                 });
                 return;
             }
-            var error = save(profile);
+            if (repair != null && account!.UserId != profile.UserId)
+            {
+                Warn($"Signed in as {profile.Handle}. Switch to {account.Handle} on Roblox, then verify again.");
+                return;
+            }
+            var error = (repair ?? save)(profile);
             if (error != null) { Warn(error); return; }
             account = profile;
             Close();
         }
-        catch (TimeoutException) { if (!closed) Warn("Roblox took too long to respond. Click “Link account” to retry."); }
+        catch (TimeoutException) { if (!closed) Warn("Roblox took too long to respond. Please try again."); }
         catch (Exception ex)
         {
 #if DEBUG
@@ -235,7 +260,7 @@ public partial class ProfileWindow : Window
             checking = false;
             if (!closed)
             {
-                Bind.Content = "Link account";
+                Bind.Content = repair == null ? "Link account" : "Verify account";
                 Bind.IsEnabled = true;
             }
         }

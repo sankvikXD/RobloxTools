@@ -21,14 +21,19 @@ internal sealed class RobloxSession(CoreWebView2Environment environment, Guid id
 
     public Task<(int, JsonElement)> GetIdentity(CancellationToken token) => Request(Identity, null, token);
 
-    internal async Task<bool> Matches(Profile profile, CancellationToken token)
+    internal async Task<bool?> CheckSignIn(Profile profile, CancellationToken token)
     {
         if (profile.Id != id || profile.UserId <= 0) return false;
         var (status, user) = await GetIdentity(token);
-        return status == 200 && user.ValueKind == JsonValueKind.Object &&
-            user.TryGetProperty("id", out var key) && key.ValueKind == JsonValueKind.Number &&
-            key.TryGetInt64(out long actual) && actual == profile.UserId;
+        if (status == 401) return false;
+        if (status != 200 || user.ValueKind != JsonValueKind.Object ||
+            !user.TryGetProperty("id", out var key) || key.ValueKind != JsonValueKind.Number ||
+            !key.TryGetInt64(out long actual) || actual <= 0) return null;
+        return actual == profile.UserId;
     }
+
+    internal async Task<bool> Matches(Profile profile, CancellationToken token) =>
+        await CheckSignIn(profile, token) ?? throw new IOException("Account verification unavailable.");
 
     public async Task<PresenceState> GetPresence(long userId, CancellationToken token)
     {

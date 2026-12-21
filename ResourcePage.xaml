@@ -7,28 +7,7 @@
     <Setter Property="FontSize" Value="12"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
    </Style>
-   <Style x:Key="switch" TargetType="CheckBox">
-    <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="Template"><Setter.Value>
-     <ControlTemplate TargetType="CheckBox">
-      <StackPanel Orientation="Horizontal" Background="Transparent">
-       <TextBlock Text="{TemplateBinding Content}" VerticalAlignment="Center" Foreground="#E4E6EB" Margin="0,0,10,0"/>
-       <Border x:Name="Track" Background="#50535B" Width="34" Height="19" CornerRadius="10">
-        <Ellipse x:Name="Knob" Fill="#F4F5F7" Width="13" Height="13" Margin="3" HorizontalAlignment="Left"/>
-       </Border>
-      </StackPanel>
-      <ControlTemplate.Triggers>
-       <Trigger Property="IsChecked" Value="True">
-        <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-        <Setter TargetName="Knob" Property="Fill" Value="#14352C"/>
-        <Setter TargetName="Track" Property="Background" Value="{StaticResource accent}"/>
-       </Trigger>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Opacity" Value=".8"/></Trigger>
-      </ControlTemplate.Triggers>
-     </ControlTemplate>
-    </Setter.Value></Setter>
-   </Style>
+
   </ResourceDictionary>
  </UserControl.Resources>
  <Grid>
@@ -40,53 +19,71 @@
    <CheckBox x:Name="Eco" Style="{StaticResource switch}" Content="Eco mode" DockPanel.Dock="Right" VerticalAlignment="Center" Cursor="Hand" Checked="EcoChanged" Unchecked="EcoChanged"
              ToolTip="Skip OCR on unchanged regions and compress idle previews in memory. Keeps checking for changes at the normal rate." AutomationProperties.Name="Eco mode">
    </CheckBox>
-   <Button x:Name="HistoryButton" DockPanel.Dock="Right" Content="RAM history  ›" Height="28" Margin="0,0,18,0" FontSize="12" Click="ToggleHistory"/>
+   <Button x:Name="EventButton" DockPanel.Dock="Right" Content="Events" Click="ToggleEvents" Height="28" Padding="10,0" Margin="6,0,14,0" FontSize="12"/>
+   <Button x:Name="ManageButton" DockPanel.Dock="Right" Content="Manage" Click="ToggleManage" Height="28" Padding="10,0" Margin="6,0,0,0" FontSize="12"/>
+   <Button x:Name="HistoryButton" DockPanel.Dock="Right" Content="Clients" Height="28" Padding="10,0" Margin="6,0,0,0" FontSize="12" Click="ToggleHistory"/>
+   <Button x:Name="OverviewButton" DockPanel.Dock="Right" Content="Overview" Height="28" Padding="10,0" Click="OverviewClick" FontSize="12"/>
+   <Button x:Name="MiniButton" DockPanel.Dock="Right" Content="Mini" Click="ToggleMini" Height="28" Padding="9,0" Margin="0,0,6,0" FontSize="12" ToolTip="Toggle always-on-top Mini Monitor"/>
+   <Button x:Name="RangeButton" DockPanel.Dock="Right" Style="{StaticResource ghost}" Content="1 min  ↻" Height="28" Margin="0,0,6,0" FontSize="12" Click="ChangeRange" ToolTip="Cycle chart history between 1, 5 and 15 minutes"/>
    <TextBlock x:Name="Title" Text="Resources" Style="{StaticResource h1}"/>
-   <Ellipse Width="6" Height="6" Fill="{StaticResource accent}" Margin="15,2,6,0"/>
-   <TextBlock Style="{StaticResource caption}" Text="Live  ·  Last 60 s"/>
   </DockPanel>
   <Grid x:Name="SystemGraphs" Grid.Row="1" Margin="0,9,0,11">
-   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-   <Border Style="{StaticResource tile}" Padding="14,9,14,9">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Border Style="{StaticResource tile}" Padding="11,8">
     <Grid>
      <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition/><RowDefinition Height="21"/></Grid.RowDefinitions>
      <DockPanel>
-      <TextBlock x:Name="CpuValue" FontSize="21" FontWeight="SemiBold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-      <TextBlock Style="{StaticResource glyph}" Text="&#xE950;" Foreground="{StaticResource accent}" FontSize="15"/>
-      <TextBlock Text="System CPU" Style="{StaticResource h2}"/>
+      <TextBlock x:Name="CpuValue" FontSize="18" FontWeight="SemiBold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+      <TextBlock Style="{StaticResource glyph}" Text="&#xE950;" Foreground="{DynamicResource accent}" FontSize="15"/>
+      <TextBlock Text="CPU" Style="{StaticResource h2}"/>
      </DockPanel>
-     <local:HistoryGraph x:Name="CpuGraph" Grid.Row="1" Margin="0,5,0,3" Tint="#96DEC7" AutomationProperties.Name="System CPU history"/>
+     <local:HistoryGraph x:Name="CpuGraph" Grid.Row="1" Margin="0,5,0,3" Tint="{DynamicResource graphTint}" AutomationProperties.Name="System CPU history"/>
      <DockPanel Grid.Row="2">
       <TextBlock Style="{StaticResource caption}" DockPanel.Dock="Right" x:Name="CpuPeak"/>
       <TextBlock Style="{StaticResource caption}" x:Name="CpuAverage"/>
      </DockPanel>
     </Grid>
    </Border>
-   <Border Grid.Column="2" Style="{StaticResource tile}" Padding="14,9,14,9">
+   <Border Grid.Column="2" Style="{StaticResource tile}" Padding="11,8">
     <Grid>
      <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition/><RowDefinition Height="21"/></Grid.RowDefinitions>
      <DockPanel>
-      <TextBlock x:Name="RamValue" FontSize="21" FontWeight="SemiBold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+      <TextBlock x:Name="RamValue" FontSize="18" FontWeight="SemiBold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
       <TextBlock Style="{StaticResource glyph}" Text="&#xEEA0;" Foreground="#B4BBFF" FontSize="15"/>
-      <TextBlock Text="System RAM" Style="{StaticResource h2}"/>
+      <TextBlock Text="RAM" Style="{StaticResource h2}"/>
      </DockPanel>
      <local:HistoryGraph x:Name="RamGraph" Grid.Row="1" Margin="0,5,0,3" Tint="#B4BBFF" AutomationProperties.Name="System RAM history"/>
      <DockPanel Grid.Row="2">
-      <TextBlock Style="{StaticResource caption}" DockPanel.Dock="Right" x:Name="RamFree"/>
-      <TextBlock Style="{StaticResource caption}" x:Name="RamUsed"/>
+      <TextBlock Style="{StaticResource caption}" DockPanel.Dock="Right" x:Name="RamFree" FontSize="11"/>
+      <TextBlock Style="{StaticResource caption}" x:Name="RamUsed" FontSize="11"/>
      </DockPanel>
+    </Grid>
+   </Border>
+   <Border Grid.Column="4" Style="{StaticResource tile}" Padding="11,8" ToolTip="Busiest system GPU engine across adapters. Dedicated and shared GPU memory are summed across adapters.">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition/><RowDefinition Height="21"/></Grid.RowDefinitions>
+     <DockPanel>
+      <TextBlock x:Name="GpuValue" FontSize="18" FontWeight="SemiBold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+      <TextBlock Style="{StaticResource glyph}" Text="&#xE7F4;" Foreground="#F3C593" FontSize="15"/>
+      <TextBlock Text="GPU" Style="{StaticResource h2}"/>
+     </DockPanel>
+     <local:HistoryGraph x:Name="GpuGraph" Grid.Row="1" Margin="0,5,0,3" Tint="#F3C593" AutomationProperties.Name="GPU engine usage"/>
+     <TextBlock x:Name="GpuHint" Grid.Row="1" Style="{StaticResource caption}" HorizontalAlignment="Center"/>
+     <TextBlock Grid.Row="2" x:Name="GpuMemory" FontSize="11" Style="{StaticResource caption}" TextTrimming="CharacterEllipsis"/>
     </Grid>
    </Border>
   </Grid>
   <Border x:Name="ProcessList" Grid.Row="2" Style="{StaticResource tile}" Padding="14,0,14,4" Margin="0,0,0,8">
    <DockPanel>
-    <Border DockPanel.Dock="Top" BorderBrush="#3C3E44" BorderThickness="0,0,0,1" Height="34">
+    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource line}" BorderThickness="0,0,0,1" Height="34">
      <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition/><ColumnDefinition Width=".73*"/><ColumnDefinition Width=".88*"/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.55*"/><ColumnDefinition Width=".95*"/><ColumnDefinition Width=".58*"/><ColumnDefinition Width=".58*"/><ColumnDefinition Width=".82*"/><ColumnDefinition Width="1.03*"/><ColumnDefinition Width="86"/></Grid.ColumnDefinitions>
       <TextBlock Style="{StaticResource caption}" Text="Process"/>
       <TextBlock Style="{StaticResource caption}" Grid.Column="1" Text="Status"/>
       <TextBlock Style="{StaticResource caption}" Grid.Column="2" Text="CPU" HorizontalAlignment="Right"/>
-      <TextBlock Style="{StaticResource caption}" Grid.Column="3" Text="RAM" HorizontalAlignment="Right" ToolTip="Physical memory in the process working set"/>
+      <TextBlock Style="{StaticResource caption}" Grid.Column="3" Text="GPU" HorizontalAlignment="Right" ToolTip="Busiest engine for this process"/>
+      <TextBlock Style="{StaticResource caption}" Grid.Column="4" Text="VRAM" HorizontalAlignment="Right" ToolTip="Dedicated GPU memory used by this process"/>
+      <TextBlock Style="{StaticResource caption}" Grid.Column="5" Text="RAM" HorizontalAlignment="Right" ToolTip="Physical memory in the process working set"/>
      </Grid>
     </Border>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -95,7 +92,7 @@
        <ItemsControl.ItemTemplate>
         <DataTemplate>
          <Grid Height="33">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition/><ColumnDefinition Width=".73*"/><ColumnDefinition Width=".88*"/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="1.55*"/><ColumnDefinition Width=".95*"/><ColumnDefinition Width=".58*"/><ColumnDefinition Width=".58*"/><ColumnDefinition Width=".82*"/><ColumnDefinition Width="1.03*"/><ColumnDefinition Width="86"/></Grid.ColumnDefinitions>
           <DockPanel Margin="0,0,8,0">
            <TextBlock Style="{StaticResource caption}" Text="{Binding Pid}" DockPanel.Dock="Right" Margin="6,0,8,0" FontSize="11"/>
            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
@@ -105,8 +102,10 @@
            <TextBlock Text="{Binding Activity}" Foreground="#D6D8DE" VerticalAlignment="Center" FontSize="12"/>
           </StackPanel>
           <TextBlock Text="{Binding Cpu}" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-          <Button Grid.Column="4" Content="{Binding TrimLabel}" HorizontalAlignment="Right" FontSize="11" Width="78" Height="25" Padding="0" Visibility="{Binding TrimVisibility}" IsEnabled="{Binding CanTrim}" Tag="{Binding Reading}" Click="TrimClick" ToolTip="Ask Windows to reduce this Player working set once. May cause stutters. Memory can return."/>
-          <Button Grid.Column="3" Style="{StaticResource ghost}" Padding="2,0" Height="27" HorizontalAlignment="Right" IsHitTestVisible="{Binding HasChart}" Focusable="{Binding HasChart}" Tag="{Binding Reading}" Click="OpenHistory" ToolTip="Show client RAM history" Foreground="{Binding RamColor}">
+          <TextBlock Text="{Binding Gpu}" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          <TextBlock Text="{Binding Vram}" Grid.Column="4" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          <Button Grid.Column="6" Content="{Binding TrimLabel}" HorizontalAlignment="Right" FontSize="11" Width="78" Height="25" Padding="0" Visibility="{Binding TrimVisibility}" IsEnabled="{Binding CanTrim}" Tag="{Binding Reading}" Click="TrimClick" ToolTip="Ask Windows to reduce this Player working set once. May cause stutters. Memory can return."/>
+          <Button Grid.Column="5" Style="{StaticResource ghost}" Padding="2,0" Height="27" HorizontalAlignment="Right" IsHitTestVisible="{Binding HasChart}" Focusable="{Binding HasChart}" Tag="{Binding Reading}" Click="OpenHistory" ToolTip="Show client RAM history" Foreground="{Binding RamColor}">
            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D2;" FontFamily="Segoe MDL2 Assets" Margin="0,1,6,0" FontSize="12" Visibility="{Binding TrimVisibility}"/><TextBlock Text="{Binding Ram}"/></StackPanel>
           </Button>
          </Grid>
@@ -125,6 +124,7 @@
      <Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition/><RowDefinition Height="21"/></Grid.RowDefinitions>
      <DockPanel>
       <TextBlock x:Name="ClientValue" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="20" VerticalAlignment="Center"/>
+      <Button x:Name="MetricButton" DockPanel.Dock="Right" Content="RAM  ↻" Height="25" Margin="6,0,12,0" FontSize="12" Padding="9,0" Click="ChangeMetric" ToolTip="Cycle working set, private commit, CPU, GPU, dedicated and shared GPU memory"/>
       <StackPanel Orientation="Horizontal" x:Name="ClientPicker">
        <Button Style="{StaticResource icon}" Content="&#xE76B;" Width="24" Height="25" Click="PreviousClient" ToolTip="Previous client" AutomationProperties.Name="Previous client"/>
        <Button Style="{StaticResource icon}" Content="&#xE76C;" Width="24" Height="25" Click="NextClient" ToolTip="Next client" AutomationProperties.Name="Next client" Margin="0,0,6,0"/>
@@ -132,7 +132,7 @@
       <TextBlock x:Name="ClientName" Style="{StaticResource h2}" TextTrimming="CharacterEllipsis" MaxWidth="220" Text="Player RAM"/>
       <TextBlock x:Name="TriggerLegend" Style="{StaticResource caption}" Foreground="#FFB294" Margin="14,0,0,0"/>
      </DockPanel>
-     <local:HistoryGraph x:Name="ClientGraph" Grid.Row="1" Tint="#96DEC7" Margin="0,4,0,3" AutomationProperties.Name="Selected Player RAM history"/>
+     <local:HistoryGraph x:Name="ClientGraph" Grid.Row="1" Tint="{DynamicResource graphTint}" Margin="0,4,0,3" AutomationProperties.Name="Selected Player RAM history"/>
      <TextBlock x:Name="GraphMessage" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Style="{StaticResource caption}" Text="Open Roblox Player to start tracking RAM."/>
      <DockPanel Grid.Row="2">
       <TextBlock x:Name="ClientPeak" Style="{StaticResource caption}" DockPanel.Dock="Right"/>
@@ -151,7 +151,7 @@
        <TextBlock x:Name="TrimCount" Style="{StaticResource caption}" Margin="9,0,0,0"/>
       </DockPanel>
       <TextBlock x:Name="Immediate" Grid.Row="1" FontSize="18" VerticalAlignment="Center" FontWeight="SemiBold" Text="No trims yet"/>
-      <TextBlock x:Name="Reduction" Grid.Row="2" Style="{StaticResource caption}" Foreground="{StaticResource accent}"/>
+      <TextBlock x:Name="Reduction" Grid.Row="2" Style="{StaticResource caption}" Foreground="{DynamicResource accent}"/>
       <TextBlock x:Name="Minute" Grid.Row="3" Style="{StaticResource caption}" Text="After 60 s  ·  —"/>
      </Grid>
     </Border>
@@ -160,7 +160,7 @@
       <Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition/><RowDefinition Height="36"/></Grid.RowDefinitions>
       <DockPanel>
        <CheckBox x:Name="Auto" Content="Auto Trim" Style="{StaticResource switch}" Checked="AutoChanged" Unchecked="AutoChanged"
-                 ToolTip="Apply to all detected RobloxPlayerBeta clients. May cause stutters."/>
+                 ToolTip="Trim eligible background Player clients. May cause stutters."/>
        <TextBlock x:Name="AutoStatus" HorizontalAlignment="Right" Style="{StaticResource caption}" Text="Off"/>
       </DockPanel>
       <Grid Grid.Row="1" VerticalAlignment="Center">
@@ -185,6 +185,85 @@
     </Border>
    </Grid>
   </Grid>
+  <Grid x:Name="ManagePanel" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" Margin="0,9,0,8">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+   <Border Style="{StaticResource tile}" Padding="12,10">
+    <StackPanel>
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+       <Button x:Name="Performance" Click="ChooseProfile" Content="Performance" Height="28" FontSize="12"/>
+       <Button x:Name="Balanced" Click="ChooseProfile" Content="Balanced" Height="28" FontSize="12" Margin="6,0"/>
+       <Button x:Name="Economy" Click="ChooseProfile" Content="Economy" Height="28" FontSize="12"/>
+       <Button x:Name="Adaptive" Click="ChooseProfile" Content="Adaptive" Height="28" FontSize="12" Margin="6,0,0,0" ToolTip="Slow OCR during sustained high CPU or RAM usage. Short-lived text can be missed."/>
+      </StackPanel>
+      <TextBlock Text="Monitoring profile" Style="{StaticResource h2}"/>
+     </DockPanel>
+     <TextBlock x:Name="ProfileInfo" Style="{StaticResource caption}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Grid.Row="1" Style="{StaticResource tile}" Padding="12,9" Margin="0,8">
+    <DockPanel>
+     <Button x:Name="Pressure" Height="28" FontSize="12" Click="ChangePressure" DockPanel.Dock="Right" ToolTip="Only allow automatic trims above this system RAM usage. Click to cycle."/>
+     <StackPanel VerticalAlignment="Center">
+      <TextBlock Text="Auto Trim safeguards" Style="{StaticResource h2}"/>
+      <TextBlock Style="{StaticResource caption}" Text="Active window protected  ·  Largest eligible client first"/>
+     </StackPanel>
+    </DockPanel>
+   </Border>
+   <Border Grid.Row="2" Style="{StaticResource tile}" Padding="12,8">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top">
+      <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xE76C;" Width="26" Height="24" Click="NextClient" ToolTip="Next client"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xE76B;" Width="26" Height="24" Click="PreviousClient" ToolTip="Previous client"/>
+      <TextBlock x:Name="PolicyName" Style="{StaticResource h2}"/>
+     </DockPanel>
+     <StackPanel VerticalAlignment="Center" x:Name="PolicyBody">
+      <DockPanel Margin="0,4">
+       <Button DockPanel.Dock="Right" Content="Apply" Click="ApplyPolicy" Height="29" FontSize="12"/>
+       <TextBlock DockPanel.Dock="Right" Text="MB" Margin="6,0,12,0" Style="{StaticResource caption}"/>
+       <Border Style="{StaticResource field}" DockPanel.Dock="Right" Width="92" Height="29">
+        <Grid>
+         <TextBlock Style="{StaticResource caption}" IsHitTestVisible="False" x:Name="PolicyHint" Text="Default"/>
+         <TextBox x:Name="PolicyInput" MaxLength="7" AutomationProperties.Name="Client trigger MB" TextChanged="PolicyEdited"/>
+        </Grid>
+       </Border>
+       <TextBlock DockPanel.Dock="Right" Style="{StaticResource caption}" Text="Custom trigger" Margin="0,0,10,0"/>
+       <CheckBox x:Name="Exclude" Style="{StaticResource switch}" Content="Exclude from Auto Trim" Click="ToggleExclude"/>
+      </DockPanel>
+      <TextBlock x:Name="PolicyNote" Style="{StaticResource caption}" TextWrapping="Wrap"/>
+     </StackPanel>
+    </DockPanel>
+   </Border>
+  </Grid>
+  <Border Grid.Row="1" Grid.RowSpan="2" x:Name="EventPanel" Visibility="Collapsed" Style="{StaticResource tile}" Margin="0,9,0,8" Padding="12">
+   <DockPanel>
+    <DockPanel DockPanel.Dock="Top">
+     <Button DockPanel.Dock="Right" Content="Export CSV" Height="28" FontSize="12" Click="Export"/>
+     <Button DockPanel.Dock="Right" Content="Clear" Height="28" FontSize="12" Style="{StaticResource ghost}" Margin="0,0,8,0" Click="ClearEvents"/>
+     <TextBlock Text="Session events" Style="{StaticResource h2}"/>
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,9,0,0">
+     <CheckBox x:Name="NotifyExit" Style="{StaticResource switch}" Content="Discord window alerts" Click="ExitChanged" ToolTip="Send a message when a tracked window disappears. Uses the current overlay webhook for this session."/>
+     <TextBlock x:Name="ExitInfo" Margin="14,0,0,0" Style="{StaticResource caption}" TextWrapping="Wrap" Text="Off · Local history only"/>
+    </DockPanel>
+    <Grid Margin="0,10,0,0">
+     <TextBlock x:Name="NoEvents" Text="Window changes, RAM alerts and trim results appear here." Style="{StaticResource sub}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="EventRows">
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <Grid Margin="0,5">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="95"/><ColumnDefinition Width="85"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <TextBlock Text="{Binding Time}" Style="{StaticResource caption}"/>
+         <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+         <TextBlock Grid.Column="2" Text="{Binding Kind}" Foreground="{Binding Color}"/>
+         <TextBlock Grid.Column="3" Text="{Binding Message}" TextWrapping="Wrap" Foreground="#D6D8DE"/>
+        </Grid>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+    </Grid>
+   </DockPanel>
+  </Border>
   <DockPanel Grid.Row="3">
    <Border DockPanel.Dock="Right" Style="{StaticResource field}" Width="106" Padding="10,0">
     <DockPanel>

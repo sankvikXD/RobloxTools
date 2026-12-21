@@ -118,7 +118,7 @@ extern "C" __declspec(dllexport) DWORD LaunchPlayer(const wchar_t* path, unsigne
 }
 
 // A profile gets a separate top-level window. Only windows owned by our process
-// can be arranged. Roblox Player windows are read-only capture targets.
+// can be arranged by this function. Player layouts use PlayerLayout in the launcher.
 extern "C" __declspec(dllexport) BOOL ArrangeProfiles(HWND parent, HWND* windows, int count) {
     if (!windows || count < 1 || count > 128) return FALSE;
     MONITORINFO screen{};

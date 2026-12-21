@@ -21,7 +21,8 @@ internal sealed class SavedInputs(MainWindow window, string folder)
                 try
                 {
                     var fields = Encoding.UTF8.GetString(data).Split('\n');
-                    if (fields.Length != 2) throw new FormatException();
+                    if (fields.Length is not (2 or 3)) throw new FormatException();
+                    window.Overlay.UseDiscord.IsChecked=fields.Length==2 || fields[2]!="local";
                     window.Place.Text = PlaceId(fields[0]);
                     if (Discord.Parse(fields[1]) != null) window.Overlay.Hook.Password = fields[1];
                 }
@@ -34,6 +35,8 @@ internal sealed class SavedInputs(MainWindow window, string folder)
         }
         window.Place.TextChanged += Changed;
         window.Overlay.Hook.PasswordChanged += Changed;
+        window.Overlay.UseDiscord.Checked += Changed;
+        window.Overlay.UseDiscord.Unchecked += Changed;
         delay.Tick += Flush;
         window.Closing += Flush;
     }
@@ -42,6 +45,7 @@ internal sealed class SavedInputs(MainWindow window, string folder)
     {
         try
         {
+            if (InviteLink.LooksPrivate(input)) return "";
             var id = PlayerLauncher.ParsePlace(input);
             return id == 0 ? "" : id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -68,7 +72,8 @@ internal sealed class SavedInputs(MainWindow window, string folder)
                 if (File.Exists(file)) File.Delete(file);
                 return;
             }
-            var data = Encoding.UTF8.GetBytes(place + "\n" + hook);
+            var data = Encoding.UTF8.GetBytes(place + "\n" + hook +
+                (window.Overlay.UseDiscord.IsChecked==true ? "" : "\nlocal"));
             try
             {
                 var encrypted = ProtectedData.Protect(data,null,DataProtectionScope.CurrentUser);

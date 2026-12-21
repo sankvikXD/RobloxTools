@@ -26,16 +26,35 @@ public partial class MainWindow : Window
     {
         store = data ?? new ProfileStore();
         InitializeComponent();
+        InitLibrary();
+        if (data==null) RememberSize(ProfileStore.Root);
+        Themes.Folder=data==null ? ProfileStore.Root : null;
+        Themes.Done=()=>PageClick(returnTab ?? AccountsTab,new RoutedEventArgs());
         MonitorPage.AlertChanged = warning => {
             MemoryWarning.Visibility = ShowIf(warning);
             ResourcesTab.ToolTip = warning ? "Player RAM threshold reached" : null;
         };
         MonitorPage.Connect(Overlay,data == null ? ProfileStore.Root : null);
+        favoriteRoot=store.Folder;
+        Overlay.CurrentPlace = () => Place.Text;
+        Overlay.PresetRoot = data == null ? ProfileStore.Root : null;
+        Session.NewRelease = available => {
+            UpdateDot.Visibility = ShowIf(available);
+            SessionTab.ToolTip = available ? "New version available" : null;
+        };
+        Session.Connect(Overlay,Overlay.PresetRoot);
+        Session.ShowNews=()=>ShowNews(false);
+        Session.ConfirmInstall=(version,install)=>Dialog($"Install v{version}?",
+            "RobloxTools will exit and stop all monitoring. Windows Installer will start the verified download. The MSI is unsigned.",
+            "Install & exit",()=>{ install(); Dispatcher.InvokeAsync(Close); return Task.FromResult(true); });
+        Session.ActionRequested=QuickAction;
+        MonitorPage.ReportTick=Session.ReportTick;
         if (data == null) new SavedInputs(this,ProfileStore.Root).Connect();
         Refresh();
         Overlay.Report = (message, active) => {
             StateLabel.Text = message;
-            Dot.Fill = active ? (Brush)FindResource("accent") : Brushes.Gray;
+            if (active) Dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"accent");
+            else Dot.Fill=Brushes.Gray;
         };
         StateChanged += (_, _) => {
             Overlay.UpdatePreviewStorage();
@@ -43,28 +62,80 @@ public partial class MainWindow : Window
             MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
             MaxButton.ToolTip = WindowState == WindowState.Maximized ? "Restore" : "Maximize";
         };
+        SizeChanged+=(_,_)=>ResizeNews();
         SourceInitialized += (_, _) => {
+            if (data==null) ConnectTray();
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle).AddHook(Overlay.Messages);
+            if (data==null) Session.RegisterActions(handle);
             UpdateGame();
             MonitorPage.Sample();
-            timer.Tick += (_, _) => { UpdateGame(); MonitorPage.Sample(); UpdateCards(); };
+            timer.Tick += (_, _) => RefreshLauncher();
             timer.Start();
         };
         Loaded += (_, _) => UpdateCards();
         Closing += (_, _) => {
             timer.Stop();
+            Session.Shutdown();
             MonitorPage.Save();
             lifetime.Cancel();
             Overlay.Shutdown();
+            DisposeTray();
             foreach (var window in windows.Values.ToList()) window.Close();
         };
+    }
+
+    internal void RememberSize(string folder)
+    {
+        var path=System.IO.Path.Combine(folder,"window-size.txt");
+        try
+        {
+            if (System.IO.File.Exists(path))
+            {
+                var parts=System.IO.File.ReadAllLines(path);
+                if (parts.Length==2 && int.TryParse(parts[0],out int w) && int.TryParse(parts[1],out int h)
+                    && w>=MinWidth && h>=MinHeight)
+                {
+                    Width=Math.Min(w,Math.Max(MinWidth,SystemParameters.WorkArea.Width));
+                    Height=Math.Min(h,Math.Max(MinHeight,SystemParameters.WorkArea.Height));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
+        Closing+=(_,_)=>{
+            var bounds=RestoreBounds;
+            double w=WindowState==WindowState.Normal ? ActualWidth : bounds.Width;
+            double h=WindowState==WindowState.Normal ? ActualHeight : bounds.Height;
+            if (!(w>=MinWidth && h>=MinHeight)) return;
+            try
+            {
+                System.IO.Directory.CreateDirectory(folder);
+                System.IO.File.WriteAllLines(path+".new",[Math.Round(w).ToString(),Math.Round(h).ToString()]);
+                System.IO.File.Move(path+".new",path,true);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
+        };
+    }
+
+    int idleTicks;
+    internal bool QuietIdle=>!IsVisible && Session.Quiet.IsChecked==true && !launching && MonitorPage.CanIdle &&
+        !Overlay.Clients.Any(c=>c.Running) && !Session.Scheduled && Session.AutoGrid.IsChecked!=true;
+
+    void RefreshLauncher()
+    {
+        if (QuietIdle && ++idleTicks<5) return;
+        idleTicks=0;
+        UpdateGame();
+        MonitorPage.Sample();
+        UpdateCards();
     }
 
     void UpdateGame()
     {
         var players = GameWindow.List();
         Overlay.Sync(players);
+        Session.UpdateWindows();
+        if (IsVisible) Session.Refresh();
         if (launching || DateTime.UtcNow < showLaunchResultUntil) return;
         var count = players.Length;
         GameLabel.Text = count switch {
@@ -98,7 +169,8 @@ public partial class MainWindow : Window
             $"This will close {description} and disconnect any active games. Processes that do not exit will be stopped by force.{warning}\n\nYour saved accounts and Roblox Studio will stay intact.",
             "Reset Player", async () =>
             {
-                Overlay.Stop();
+                Overlay.Stop(false);
+                MonitorPage.SetReset(true);
                 Confirm.Content = "Closing…";
                 Back.IsEnabled = false;
                 try
@@ -123,15 +195,18 @@ public partial class MainWindow : Window
                     Dialog("Reset incomplete", "Windows could not verify that all Player processes closed. Please try again.");
                     return false;
                 }
-                finally { Back.IsEnabled = true; }
+                finally { MonitorPage.SetReset(false); Back.IsEnabled = true; }
             });
         Confirm.IsDefault = false;
         Confirm.Background = (Brush)FindResource("resetAccent");
+        Confirm.Foreground=Brushes.Black;
     }
 
     void LaunchDesktop(object s, RoutedEventArgs e)
     {
         if (launching) return;
+        if (selectedServer!=null || InviteLink.LooksPrivate(Place.Text))
+        { Dialog("Private server","Use Play on a linked account to open this invitation."); return; }
         ulong placeId;
         try { placeId = PlayerLauncher.ParsePlace(Place.Text); }
         catch (FormatException) { InvalidPlace(); return; }
@@ -153,18 +228,14 @@ public partial class MainWindow : Window
         uint before = PlayerLauncher.CountPlayerWindows();
         showLaunchResultUntil = DateTime.MinValue;
         launching = true;
-        ResetButton.IsEnabled = LaunchButton.IsEnabled = false;
+        AccountsPage.IsEnabled = DesktopButton.IsEnabled = ResetButton.IsEnabled = false;
         GameLabel.Text = "Starting Player · desktop account";
         try
         {
             uint error = await Task.Run(() => PlayerLauncher.Start(placeId, token), token);
             if (error != 0)
             {
-                Dialog("Could not start Player", error switch {
-                    2 => "RobloxPlayerBeta.exe was not found. Install or update Roblox Player or Bloxstrap first.",
-                    191 => "The installed executable could not be verified as Roblox Corporation software. Update Roblox Player and retry.",
-                    _ => $"Windows could not launch Roblox Player (error {error})."
-                });
+                PlayerFailure(error, () => StartDesktop(placeId));
                 return;
             }
             for (int attempt = 0; attempt < 24; attempt++)
@@ -172,27 +243,66 @@ public partial class MainWindow : Window
                 await Task.Delay(500,token);
                 if (PlayerLauncher.CountPlayerWindows() > before) return;
             }
-            GameLabel.Text = before > 0 ? "Launch requested · no additional Player window detected" :
-                PlayerLauncher.HasPlayerProcess() ? "Player running · waiting for a window" : "Player exited before a window appeared";
+            if (before == 0 && !PlayerLauncher.HasPlayerProcess())
+            {
+                RecoveryDialog("Player closed", "Player exited before a window appeared. Check for Roblox updates and try again.",
+                    "Retry", () => StartDesktop(placeId));
+                return;
+            }
+            GameLabel.Text = before > 0 ? "Launch requested · check Player" : "Player running · waiting for a window";
             showLaunchResultUntil = DateTime.UtcNow.AddSeconds(12);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { Dialog("Launch failed", "Check your Roblox Player installation and try again."); }
+        catch (Exception) { RecoveryDialog("Launch failed", "Check your Roblox Player installation and try again.", "Retry", () => StartDesktop(placeId)); }
         finally
         {
             launching = false;
-            ResetButton.IsEnabled = LaunchButton.IsEnabled = true;
+            AccountsPage.IsEnabled = DesktopButton.IsEnabled = ResetButton.IsEnabled = true;
             UpdateGame();
         }
     }
+    void QuickAction(int index)
+    {
+        if (lifetime.IsCancellationRequested || !IsEnabled) return;
+        switch (index)
+        {
+            case 0:
+                if (!IsVisible || WindowState==WindowState.Minimized || !IsActive) RestoreTray();
+                else if (tray!=null) ToTray(this,new());
+                else WindowState=WindowState.Minimized;
+                break;
+            case 1: MonitorPage.ToggleMini(this,new()); break;
+            case 2: Overlay.StartAttached(); break;
+            case 3:
+                if (!Pages.IsEnabled) return;
+                RestoreTray();
+                PageClick(OverlayTab,new());
+                break;
+        }
+    }
+
     void Minimize(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void Maximize(object s, RoutedEventArgs e) => WindowState = WindowState == WindowState.Normal ? WindowState.Maximized : WindowState.Normal;
     void Exit(object s, RoutedEventArgs e) => Close();
     static Visibility ShowIf(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
+    Button? returnTab;
+    void OpenThemes(object sender,RoutedEventArgs e)
+    {
+        if (Themes.Visibility==Visibility.Visible) { Themes.Done?.Invoke(); return; }
+        returnTab=new[] { AccountsTab, OverlayTab, ResourcesTab, SessionTab }.FirstOrDefault(b=>b.Tag!=null);
+        Themes.Begin();
+        PageClick(ThemeButton,e);
+    }
+
     internal void PageClick(object s, RoutedEventArgs e)
     {
-        foreach (var tab in new[] { AccountsTab, OverlayTab, ResourcesTab }) tab.Tag = s == tab ? "on" : null;
+        if (Themes.Visibility==Visibility.Visible && s!=ThemeButton) Themes.Revert();
+        Themes.Visibility=ShowIf(s==ThemeButton);
+        ThemeButton.SetResourceReference(ForegroundProperty,s==ThemeButton ? "accent" : "muted");
+        foreach (var tab in new[] { AccountsTab, OverlayTab, ResourcesTab, SessionTab }) tab.Tag = s == tab ? "on" : null;
+        Session.Visibility = ShowIf(s == SessionTab);
+        Session.Refresh();
         Overlay.Visibility = ShowIf(s == OverlayTab);
         AccountsPage.Visibility = ShowIf(s == AccountsTab);
         MonitorPage.Visibility = ShowIf(s == ResourcesTab);
@@ -205,8 +315,9 @@ public partial class MainWindow : Window
     {
         bool empty = store.Items.Length == 0;
         Count.Text = store.Items.Length.ToString();
-        Empty.Visibility = ShowIf(empty);
-        Library.Visibility = ShowIf(!empty);
+        bool home=ToolsPanel.Visibility!=Visibility.Visible && FavoritesPanel.Visibility!=Visibility.Visible;
+        Empty.Visibility = ShowIf(empty && home);
+        Library.Visibility = ShowIf(!empty && home);
         var ids = store.Items.Select(p => p.Id).ToHashSet();
         foreach (var id in cards.Keys.Where(id => !ids.Contains(id)).ToArray()) cards.Remove(id);
         foreach (var p in store.Items)
@@ -220,9 +331,12 @@ public partial class MainWindow : Window
     void FilterCards()
     {
         string q = Search.Text.Trim().TrimStart('@');
-        var rows = store.Items.Where(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+        var filter=entries.FirstOrDefault(e=>e.Id==filterId);
+        GroupButton.Content=(filter?.Name??"All accounts")+"  ▾";
+        var rows = store.Items.Where(p => filter==null || filter.Members.Contains(p.Id)).Where(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 p.Nick.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 p.Label.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(p => cards[p.Id]).ToList();
+        Count.Text=filter==null ? store.Items.Length.ToString() : $"{rows.Count}/{store.Items.Length}";
         Nothing.Visibility = ShowIf(store.Items.Length > 0 && rows.Count == 0);
         Rows.ItemsSource = rows;
         SearchHint.Visibility = ShowIf(Search.Text.Length == 0);
@@ -242,7 +356,7 @@ public partial class MainWindow : Window
         try
         {
             var targets = cards.Values.Where(c => c.Account.UserId > 0).ToArray();
-            var presence = UpdatePresence(targets, token);
+            var presence = UpdatePresence(targets, details, token);
             foreach (var batch in targets.Chunk(50))
             {
                 if (token.IsCancellationRequested) break;
@@ -285,7 +399,7 @@ public partial class MainWindow : Window
         catch (Exception) { /* Keep saved names if the public lookup or write fails. */ }
     }
 
-    async Task UpdatePresence(AccountCard[] targets, CancellationToken token)
+    async Task UpdatePresence(AccountCard[] targets, bool checkIdentity, CancellationToken token)
     {
         if (targets.Length == 0) return;
         try
@@ -300,7 +414,16 @@ public partial class MainWindow : Window
                 }
                 if (!cards.ContainsKey(card.Account.Id)) continue;
                 var session = new RobloxSession(env, card.Account.Id);
-                try { card.SetStatus(await session.GetPresence(card.Account.UserId, token)); }
+                try
+                {
+                    var state = await session.GetPresence(card.Account.UserId, token);
+                    card.SetStatus(state);
+                    if (checkIdentity || card.NeedsSignIn || state == PresenceState.Unknown)
+                    {
+                        var matches = await session.CheckSignIn(card.Account, token);
+                        if (matches.HasValue && !windows.ContainsKey(card.Account.Id)) card.RequireSignIn(!matches.Value);
+                    }
+                }
                 catch (Exception) { card.SetStatus(PresenceState.Unknown); }
             }
         }
@@ -317,6 +440,9 @@ public partial class MainWindow : Window
 
     void Dialog(string title, string body, string ok = "OK", Func<Task<bool>>? accept = null, Profile? edit = null)
     {
+        NewsLinks.Visibility=Visibility.Collapsed;
+        NewsScroll.Visibility=Visibility.Collapsed;
+        DialogCard.Width=438;
         Picker.Visibility = Visibility.Collapsed;
         Choices.ItemsSource = null;
         Confirm.Visibility = Visibility.Visible;
@@ -325,6 +451,7 @@ public partial class MainWindow : Window
         Confirm.Content = ok;
         Confirm.IsDefault = true;
         Confirm.ClearValue(BackgroundProperty);
+        Confirm.ClearValue(ForegroundProperty);
         Error.Visibility = Visibility.Collapsed;
         Fields.Visibility = ShowIf(edit != null);
         Back.Visibility = ShowIf(accept != null);
@@ -343,13 +470,18 @@ public partial class MainWindow : Window
     }
     void KeyPressed(object s, KeyEventArgs e)
     {
+        if (Session.CaptureShortcut(e)) return;
         if (e.Key == Key.Escape && Modal.IsVisible) Cancel(s, e);
+        else if (e.Key==Key.Escape && Themes.IsVisible) Themes.Done?.Invoke();
+        else if (e.Key==Key.Escape && ToolsPanel.IsVisible) CloseTools(s,e);
+        else if (e.Key==Key.Escape && FavoritesPanel.IsVisible) HideFavorites(s,e);
         else if (e.Key == Key.Escape) playAttempt?.Cancel();
         if (e.Key == Key.F8) Overlay.Stop();
     }
     void Cancel(object s, RoutedEventArgs e)
     {
         if (busy) return;
+        NewsLinks.Visibility=Visibility.Collapsed;
         Pages.IsEnabled = true;
         Modal.Visibility = Visibility.Collapsed;
         action = null;
@@ -379,12 +511,44 @@ public partial class MainWindow : Window
         if (store.Items.Any(a => a.UserId == p.UserId)) return "This account is already linked.";
         try { store.Save([p, ..store.Items]); }
         catch (Exception) { return "Could not save your profile list."; }
+        filterId=null;
         Search.Clear();
         Refresh();
         CardScroll.ScrollToTop();
         nextPresence = nextDetails = DateTime.MinValue;
         return null;
     }
+    internal string? SaveRepair(Profile verified)
+    {
+        var existing = store.Items.FirstOrDefault(p => p.Id == verified.Id);
+        if (existing == null || existing.UserId <= 0 || existing.UserId != verified.UserId)
+            return "This sign-in does not match the linked profile.";
+        var updated = verified with { Label = existing.Label };
+        store.Save(store.Items.Select(p => p.Id == verified.Id ? updated : p).ToArray());
+        Refresh();
+        cards[verified.Id].RequireSignIn(false);
+        cards[verified.Id].SetStatus(PresenceState.Checking);
+        nextPresence = DateTime.MinValue;
+        GameLabel.Text = "Verified " + updated.Handle;
+        showLaunchResultUntil = DateTime.UtcNow.AddSeconds(6);
+        return null;
+    }
+
+    void RepairCard(object sender, RoutedEventArgs e) =>
+        RepairProfile(((AccountCard)((Button)sender).DataContext).Account);
+
+    async void RepairProfile(Profile profile)
+    {
+        if (!cards.ContainsKey(profile.Id)) return;
+        if (profile.UserId <= 0)
+        {
+            Dialog("Missing account ID", "This older profile has no verified Roblox ID. Use Add account to link it again.");
+            return;
+        }
+        try { await Open(profile, true); }
+        catch (Exception) { Dialog("Repair unavailable", "Reopen the profile and try again."); }
+    }
+
     void Edit(object s, RoutedEventArgs e)
     {
         var p = ((AccountCard)((Button)s).DataContext).Account;
@@ -413,15 +577,27 @@ public partial class MainWindow : Window
 
     internal static string? GameUrl(string input)
     {
+        if (InviteLink.LooksPrivate(input)) return InviteLink.Normalize(input);
         var id = PlayerLauncher.ParsePlace(input);
         return id == 0 ? null : "https://www.roblox.com/games/" + id;
     }
-    void InvalidPlace() => Dialog("Check the game link", "Enter a numeric Place ID or a link like https://www.roblox.com/games/12345.");
+    void InvalidPlace() => RecoveryDialog("Check the game link",
+        "Enter a numeric Place ID, a Roblox game link or a valid private server invitation.", "Edit link", () =>
+        {
+            PageClick(AccountsTab, new());
+            Place.Focus();
+            Place.SelectAll();
+        });
 
     bool TryGame(out ulong placeId)
     {
         placeId = 0;
-        try { placeId = PlayerLauncher.ParsePlace(Place.Text); }
+        if (selectedServer!=null) return true;
+        try
+        {
+            if (InviteLink.LooksPrivate(Place.Text)) { InviteLink.Normalize(Place.Text); return true; }
+            placeId = PlayerLauncher.ParsePlace(Place.Text);
+        }
         catch (FormatException) { InvalidPlace(); return false; }
         if (placeId > 0) return true;
         Place.Focus();
@@ -436,7 +612,9 @@ public partial class MainWindow : Window
         if (!TryGame(out _)) return;
         var options = Rows.Items.Cast<AccountCard>().ToArray();
         if (options.Length == 0) { Dialog("No matching accounts", "Clear the search and try again."); return; }
-        Dialog("Choose an account", "RobloxTools will verify the signed-in user before opening the game.", "Cancel");
+        Dialog("Choose an account",selectedServer!=null || InviteLink.LooksPrivate(Place.Text)
+            ? "Open the private invitation in this account’s WebView2 window. Confirm joining on Roblox."
+            : "RobloxTools will verify the signed-in user before opening the game.", "Cancel");
         Choices.ItemsSource = options;
         Picker.Visibility = Visibility.Visible;
     }
@@ -453,6 +631,12 @@ public partial class MainWindow : Window
     async void StartProfile(Profile profile)
     {
         if (launching || !cards.ContainsKey(profile.Id) || !TryGame(out var placeId)) return;
+        if (selectedServer!=null || InviteLink.LooksPrivate(Place.Text))
+        {
+            try { await Open(profile); }
+            catch (Exception) { RecoveryDialog("Could not open invitation","Check the link and the account sign-in.", "Retry", () => StartProfile(profile)); }
+            return;
+        }
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         playAttempt = attempt;
         var token = attempt.Token;
@@ -468,30 +652,19 @@ public partial class MainWindow : Window
             var launch = new ProfilePlay(env,profile,placeId);
             var outcome = await launch.Run(token);
             token.ThrowIfCancellationRequested();
-            switch (outcome)
+            if (outcome == ProfilePlay.Outcome.Started)
             {
-                case ProfilePlay.Outcome.Started:
-                    GameLabel.Text = $"Launch sent to Player · {profile.Handle}";
-                    showLaunchResultUntil = DateTime.UtcNow.AddSeconds(8);
-                    break;
-                case ProfilePlay.Outcome.WrongAccount:
-                    Dialog("Check your account", $"Open the globe on this card, sign in as {profile.Handle}, then try again.");
-                    break;
-                case ProfilePlay.Outcome.DesktopLink:
-                    Dialog("Launch stopped","Roblox offered a link that could use the previous desktop account. No other session was started.");
-                    break;
-                case ProfilePlay.Outcome.PlayerUnavailable:
-                    Dialog("Player unavailable","Could not start a verified RobloxPlayerBeta.exe. Check your Roblox Player or Bloxstrap installation.");
-                    break;
-                default:
-                    Dialog("Game did not start", $"Check the Place ID and your connection. If Roblox needs confirmation, use the globe on {profile.Handle} to review the game page.");
-                    break;
+                cards[profile.Id].RequireSignIn(false);
+                GameLabel.Text = $"Launch sent to Player · {profile.Handle}";
+                showLaunchResultUntil = DateTime.UtcNow.AddSeconds(8);
             }
+            else ProfileFailure(profile, outcome, launch.HttpStatus, launch.PlayerError);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception)
         {
-            if (!token.IsCancellationRequested) Dialog("Could not start the game", "Check WebView2, your connection and your Roblox sign-in.");
+            if (!token.IsCancellationRequested)
+                RecoveryDialog("Could not start the game", "Check WebView2, your connection and your Roblox sign-in.", "Retry", () => StartProfile(profile));
         }
         finally
         {
@@ -503,21 +676,27 @@ public partial class MainWindow : Window
         }
     }
 
-    async Task Open(Profile? p)
+    async Task Open(Profile? p, bool repair = false)
     {
         string? target;
-        try { target = p == null ? null : GameUrl(Place.Text); }
+        try { target = p == null || repair ? null : selectedServer?.Link ?? GameUrl(Place.Text); }
         catch (FormatException) { Dialog("Check the game link", "Enter a numeric Place ID or a link like https://www.roblox.com/games/12345."); return; }
         if (p != null && windows.TryGetValue(p.Id, out var existing))
         {
             if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
             existing.Activate();
-            if (target != null) existing.Browse(target);
+            if (repair) existing.BeginRepair(SaveRepair);
+            else if (target != null && !existing.Repairing) existing.Browse(target);
             return;
         }
         var view = new ProfileWindow(p, target, SaveNew);
+        if (repair) view.BeginRepair(SaveRepair);
         windows.Add(view.Id, view);
-        view.Closed += (_, _) => { windows.Remove(view.Id); if (p == null) Activate(); };
+        view.Closed += (_, _) => {
+            windows.Remove(view.Id);
+            if (p == null || view.Repairing) Activate();
+            if (p != null) nextDetails = nextPresence = DateTime.MinValue;
+        };
         view.Show();
         await view.Start();
     }

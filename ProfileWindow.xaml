@@ -1,6 +1,6 @@
 <Window x:Class="RobloxTools.ProfileWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
- Title="RobloxTools" Background="#202126" Foreground="White" Width="1080" Height="740" MinHeight="330" MinWidth="460" FontSize="13" WindowStartupLocation="CenterScreen">
+ Title="RobloxTools" Background="{DynamicResource canvas}" Foreground="White" Width="1080" Height="740" MinHeight="330" MinWidth="460" FontSize="13" WindowStartupLocation="CenterScreen">
  <Window.Resources><ResourceDictionary Source="Theme.xaml"/></Window.Resources>
  <DockPanel>
   <DockPanel DockPanel.Dock="Top" Margin="9,7">
@@ -10,7 +10,7 @@
    <Button x:Name="Bind" DockPanel.Dock="Right" Style="{StaticResource primary}" Click="Link" IsEnabled="False" Content="Link account"/>
    <TextBlock x:Name="Info" Text="Opening Roblox…" TextTrimming="CharacterEllipsis" Margin="10,0" VerticalAlignment="Center"/>
   </DockPanel>
-  <Border DockPanel.Dock="Top" Background="#303238" x:Name="Notice" Padding="17,10" Visibility="Collapsed">
+  <Border DockPanel.Dock="Top" Background="{DynamicResource controlSurface}" x:Name="Notice" Padding="17,10" Visibility="Collapsed">
    <TextBlock x:Name="Message" TextWrapping="Wrap"/>
   </Border>
   <wv:WebView2 Name="Web" DefaultBackgroundColor="#202126"/>

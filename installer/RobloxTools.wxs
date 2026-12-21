@@ -7,6 +7,15 @@
     <Icon Id="AppIcon.exe" SourceFile="RobloxTools.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousFolder" Root="HKCU" Key="Software\RobloxTools\Setup" Name="InstallDir" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="PURGELOCAL" Secure="yes" />
+    <CustomAction Id="ClearLocalData" FileRef="AppExe" ExeCommand="--confirm-remove-data" Execute="immediate" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="ClearLocalData" Before="InstallInitialize" Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND PURGELOCAL=1 AND UILevel=5" />
+    </InstallExecuteSequence>
     <Property Id="MsiLogging" Value="iwea" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Open RobloxTools from your desktop or the Start menu." />
     <UI>
@@ -39,12 +48,30 @@
       <DialogRef Id="ProgressDlg" />
       <DialogRef Id="ResumeDlg" />
       <DialogRef Id="DiskCostDlg" />
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Condition="NOT Installed OR PATCH" />
+      <DialogRef Id="InstallDirDlg" />
+      <DialogRef Id="BrowseDlg" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Condition="Installed AND PATCH" />
+      <Dialog Id="RemovalOptions" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Title" Type="Text" X="20" Y="16" Width="330" Height="22" Text="{\WixUI_Font_Title}Remove RobloxTools" />
+        <Control Id="Folder" Type="Text" X="20" Y="50" Width="330" Height="45" NoPrefix="yes" Text="Program files and shortcuts will be removed. Application folder: [INSTALLFOLDER]" />
+        <Control Id="Clear" Type="CheckBox" X="20" Y="102" Width="330" Height="22" Property="PURGELOCAL" CheckBoxValue="1" Text="Also permanently delete local RobloxTools data" />
+        <Control Id="Warning" Type="Text" X="20" Y="130" Width="330" Height="86" NoPrefix="yes" Text="Includes linked profiles, WebView2 sign-ins, webhook, settings, presets and workspaces shared with the portable version. Close RobloxTools first. Data folder: [LocalAppDataFolder]RobloxTools" />
+        <Control Id="Back" Type="PushButton" X="156" Y="243" Width="56" Height="17" Text="Back"><Publish Event="NewDialog" Value="MaintenanceTypeDlg" /></Control>
+        <Control Id="Next" Type="PushButton" X="212" Y="243" Width="56" Height="17" Default="yes" Text="Next"><Publish Event="NewDialog" Value="VerifyReadyDlg" /></Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="SpawnDialog" Value="CancelDlg" /></Control>
+      </Dialog>
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Condition="Installed AND NOT PATCH" />
       <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
       <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="RemovalOptions" />
       <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
     </UI>
@@ -76,6 +103,7 @@
         <RemoveFolder Id="RemoveAppDir" Directory="INSTALLFOLDER" On="uninstall" />
         <RegistryValue Root="HKCU" Key="Software\RobloxTools\Setup" Name="Shortcuts"
                        Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\RobloxTools\Setup" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" />
       </Component>
     </DirectoryRef>
     <Feature Id="Application" Title="RobloxTools" Level="1">

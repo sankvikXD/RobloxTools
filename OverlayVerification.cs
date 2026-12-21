@@ -14,15 +14,26 @@ namespace RobloxTools;
 
 internal static class OverlayVerification
 {
-    sealed class Mailbox : HttpMessageHandler
+    internal sealed class Mailbox : HttpMessageHandler
     {
+        public HttpStatusCode Status=HttpStatusCode.OK;
+        public readonly List<byte[]> Images=[];
         public readonly List<(Uri Hook, string Text, JsonElement Mentions)> Posts = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken token)
         {
-            using var json = JsonDocument.Parse(await req.Content!.ReadAsStringAsync(token));
+            var payload=req.Content!;
+            if (payload is MultipartFormDataContent parts)
+            {
+                payload=parts.First();
+                var photo=parts.Last();
+                if (photo.Headers.ContentType?.MediaType!="image/jpeg" ||
+                    photo.Headers.ContentDisposition?.Name?.Trim('"')!="files[0]") throw new Exception("upload fields");
+                Images.Add(await photo.ReadAsByteArrayAsync(token));
+            }
+            using var json = JsonDocument.Parse(await payload.ReadAsStringAsync(token));
             Posts.Add((req.RequestUri!,json.RootElement.GetProperty("content").GetString()!,
                 json.RootElement.GetProperty("allowed_mentions").Clone()));
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            return new HttpResponseMessage(Status);
         }
     }
 
@@ -69,7 +80,7 @@ internal static class OverlayVerification
             foreach(var client in clients)
             {
                 var engine=Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
-                running.Add(client.Run(discord,destination,engine,"12345"));
+                running.Add(client.Run(discord,destination.Hook,engine,[new("12345")]));
             }
             var clock = Stopwatch.StartNew();
             long allocated = 0, start=0;
@@ -209,8 +220,7 @@ internal static class OverlayVerification
             page.StartButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (page.Ping.IsEnabled || page.PingType.Text!="User") throw new Exception("shared ping not locked");
             await WaitFor(()=>pair.All(c=>c.Text.Contains("67890")), "nonmatching OCR");
-            await Task.Delay(1300);
-            if (pair.Any(c=>c.Skipped==0)) throw new Exception("Eco mode did not skip unchanged regions");
+            await WaitFor(()=>pair.All(c=>c.Skipped>0),"Eco mode did not skip unchanged regions");
             if (pair[0].Preview == null || pair[1].Preview != null) throw new Exception("selected preview only");
             main.PageClick(main.ResourcesTab,new RoutedEventArgs());
             await WaitFor(()=>pair.All(c=>c.Preview == null),"drop background previews");
@@ -250,10 +260,131 @@ internal static class OverlayVerification
             page.Single.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitFor(()=>!pair[1].Running && page.Ping.IsEnabled,"single stop");
             if (!pair[1].Attached) throw new Exception("stop should keep selection");
+            page.EditRules(page,new());
+            page.PresetPlace.Text="987";
+            page.SavePreset(page,new());
+            page.ApplyRules(page,new());
+            var original=pair[1].Area;
+            pair[1].Detach();
+            page.EditRules(page,new());
+            page.PresetPlace.Text="987";
+            page.LoadPreset(page,new());
+            page.RestoreArea.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(()=>page.RulesPanel.IsEnabled && pair[1].Area==original,"restore region");
+            page.PresetPlace.Text="123";
+            page.LoadPreset(page,new());
+            page.ApplyRules(page,new());
+            ((TextBlock)wins[1].Content).Text="Bonus 12345";
+            page.Single.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(()=>fake.Posts.Count==6,"two rule alerts");
+            await Task.Delay(1300);
+            if (fake.Posts.Count!=6 || fake.Posts[4].Text!="[Client 2] Round complete" ||
+                fake.Posts[5].Text!="<@&123456789012345678> [Client 2] Bonus unlocked") throw new Exception("independent rules");
+            main.PageClick(main.SessionTab,new());
+            if (main.Session.Alerts.Text!="6" || page.History.Count!=2) throw new Exception("session totals");
+            main.Session.ResetStats(main,new());
+            if (page.History.Count!=1 || main.Session.Alerts.Text!="0" || !pair[1].Stats.Clock.IsRunning) throw new Exception("reset stats");
+            main.PageClick(main.OverlayTab,new());
+            page.Stop();
+            await WaitFor(()=>!pair[1].Running,"stop rules");
+            var c=pair[1];
+            var smaller=new Int32Rect(original.X+10,original.Y,original.Width-20,original.Height);
+            var counter=new TrackedRegion(smaller,c.Preview,"",true);
+            c.ReplaceRegions(c.Width,c.Height,[new(original,c.Preview,"",false),counter,
+                new(smaller,c.Preview,"",false)]);
+            page.EditRules(page,new());
+            page.ClearRules(page,new());
+            page.WatchText.Text="12345";
+            page.UseDiscord.IsChecked=false;
+            page.Desktop.IsChecked=true;
+            page.KeepImages.IsChecked=true;
+            var desktop=new List<string>();
+            page.DesktopNotify=desktop.Add;
+            page.ClearAlerts(page,new());
+            main.PageClick(main.ResourcesTab,new());
+            page.Single.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(()=>desktop.Count==2 && counter.Tracker!.Current==12345,"multiple regions, local alerts and earnings");
+            if (fake.Posts.Count!=6 || c.Preview!=null || page.Matches.Items.Count!=2) throw new Exception("local alert privacy");
+            var crops=page.Matches.Items.Cast<MatchEntry>().ToArray();
+            if (crops[0].Decode()?.PixelWidth!=smaller.Width || crops[1].Decode()?.PixelWidth!=original.Width ||
+                !crops[0].Message.Contains("Region 3")) throw new Exception("wrong match crop");
+            ((TextBlock)wins[1].Content).Text="Bonus 12789";
+            await WaitFor(()=>counter.Tracker!.Net==444,"numeric change");
+            ((TextBlock)wins[1].Content).Text="Bonus 67890";
+            await WaitFor(()=>counter.Tracker!.Confirming,"suspicious change held");
+            if (counter.Tracker!.Net!=444) throw new Exception("unconfirmed change counted");
+            await WaitFor(()=>counter.Tracker.Current==67890,"Eco must recheck an unchanged candidate");
+            page.Stop();
+            await WaitFor(()=>!c.Running,"multiple region stop");
+            main.PageClick(main.OverlayTab,new());
+            page.UseDiscord.IsChecked=true;
+            page.UploadImages.IsChecked=true;
+            page.KeepImages.IsChecked=false;
+            page.ClearAlerts(page,new());
+            ((TextBlock)wins[1].Content).Text="Bonus 12345";
+            page.Single.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(()=>fake.Images.Count==2,"multipart images");
+            if (page.Matches.Items.Cast<MatchEntry>().Any(m=>m.Image!=null) || fake.Posts.Count!=8)
+                throw new Exception("independent image options");
+            page.Stop();
+            await WaitFor(()=>!c.Running,"stop uploads");
+            page.UploadImages.IsChecked=false;
+            fake.Status=HttpStatusCode.Forbidden;
+            page.Single.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(()=>c.Error.Contains("Discord paused") && counter.Tracker!.Current==12345,"webhook failure isolation");
+            if (!c.Running) throw new Exception("client stopped on webhook failure");
+            page.Stop();
+            await WaitFor(()=>!c.Running,"stop after offline fallback");
+            page.WatchText.Clear();
+            c.ReplaceRegions(c.Width,c.Height,[new(original,c.Preview,"",true)]);
+            page.Single.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(()=>c.Regions[0].Tracker!.Current==12345,"counter only");
+            page.Stop();
+            await WaitFor(()=>!c.Running,"counter only stop");
+            fake.Status=HttpStatusCode.OK;
+            c.Regions[0].Tracker!.Rule=new(12000);
+            int priorPosts=fake.Posts.Count;
+            page.StartAttached();
+            await WaitFor(()=>fake.Posts.Count==priorPosts+1,"number trigger delivery");
+            if (!fake.Posts.Last().Text.Contains("Target reached") || fake.Images.Count!=2) throw new Exception("number privacy");
+            main.Session.ReportMinutes.Text="1";
+            main.Session.ToggleReports(page,new());
+            if (!main.Session.Scheduled) throw new Exception("schedule enable");
+            var sample=new ResourceSample(Environment.TickCount64,12,100,40,[]);
+            main.Session.ReportTick(sample);
+            if (fake.Posts.Count!=priorPosts+1) throw new Exception("premature report");
+            main.Session.ReportTick(sample with { Time=sample.Time+61000 });
+            await WaitFor(()=>fake.Posts.Count==priorPosts+2,"scheduled report");
+            var last=fake.Posts.Last();
+            if (fake.Images.Count!=3 || !last.Text.Contains("Session report") || !last.Text.Contains("Net") ||
+                last.Text.Contains("Bonus") || last.Mentions.GetProperty("users").GetArrayLength()>0)
+                throw new Exception("report content");
+            handled=false;
+            page.Messages(0,0x312,807,0,ref handled);
+            await WaitFor(()=>handled && !c.Running && !main.Session.Scheduled,"F8 stops reports");
+            main.Session.ReportTick(sample with { Time=sample.Time+130000 });
+            if (fake.Posts.Count!=priorPosts+2) throw new Exception("stopped report");
+            main.Session.TestReportButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(()=>main.Session.TestReportButton.IsEnabled && fake.Posts.Count==priorPosts+3,"manual report");
+            if (main.Session.Scheduled || !fake.Posts.Last().Text.StartsWith("[TEST]") || fake.Images.Count!=4)
+                throw new Exception("one-off report");
+            main.Place.Text="123";
+            var desk=main.CaptureWorkspace();
+            c.Detach();
+            wins[1].Width+=40;
+            await Task.Delay(350);
+            var originalPing=page.Ping.Text;
+            if (await page.RestoreSlots(desk with {Ping="123"},layoutOnly:true)!=1 || c.Attached || page.Ping.Text!=originalPing)
+                throw new Exception("layout only changed monitoring");
+            wins[1].Width+=40;
+            await Task.Delay(350);
+            if (await page.RestoreSlots(desk)!=1 || c.Regions[0].Tracker?.Rule.Target!=12000 || c.Running)
+                throw new Exception("workspace layout and OCR restore");
             wins[1].Width += 80;
             await Task.Delay(350);
             page.Single.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitFor(()=>!pair[1].Attached && pair[1].Error.Contains("resized"), "resize requires reattachment");
+            if (!PlayerLayout.Arrange(targets[1].Handle,[targets[1]],"Grid").Contains("1 of 1")) throw new Exception("tile test window");
         }
         finally
         {

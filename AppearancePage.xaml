@@ -1,0 +1,38 @@
+<UserControl x:Class="RobloxTools.AppearancePage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#F6F7F9">
+ <UserControl.Resources><ResourceDictionary Source="Theme.xaml"/></UserControl.Resources>
+ <Grid MaxWidth="840" VerticalAlignment="Center">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,12">
+   <Button Style="{StaticResource ghost}" DockPanel.Dock="Right" Content="Restore defaults" Click="Reset" Height="28" FontSize="12"/>
+   <TextBlock Text="Appearance" Style="{StaticResource h1}"/>
+  </DockPanel>
+  <Border Grid.Row="1" Style="{StaticResource tile}" Padding="15,12">
+   <StackPanel>
+    <TextBlock Text="Theme" Style="{StaticResource h2}"/>
+    <UniformGrid x:Name="ThemeChoices" Rows="1" Margin="-4,9,-4,0"/>
+   </StackPanel>
+  </Border>
+  <Border Grid.Row="2" Style="{StaticResource tile}" Padding="15,12" Margin="0,10,0,14">
+   <StackPanel>
+    <TextBlock Text="Accent color" Style="{StaticResource h2}"/>
+    <DockPanel Margin="0,9,0,0">
+     <Border Style="{StaticResource field}" DockPanel.Dock="Right" Width="140">
+      <DockPanel>
+       <Border Width="14" Height="14" Background="{DynamicResource accentFill}" CornerRadius="4" BorderBrush="#60FFFFFF" BorderThickness="1" Margin="0,0,7,0"/>
+       <TextBox x:Name="HexInput" FontFamily="Consolas" FontSize="14" TextChanged="HexChanged" AutomationProperties.Name="Custom accent hex color" ToolTip="Enter #RRGGBB"/>
+      </DockPanel>
+     </Border>
+     <TextBlock DockPanel.Dock="Right" Text="Custom" VerticalAlignment="Center" Style="{StaticResource sub}" Margin="12,0"/>
+     <StackPanel Orientation="Horizontal" x:Name="Swatches"/>
+    </DockPanel>
+   </StackPanel>
+  </Border>
+  <DockPanel Grid.Row="3">
+   <Button x:Name="SaveButton" DockPanel.Dock="Right" Content="Save changes" Click="Save" Style="{StaticResource primary}" Margin="8,0,0,0"/>
+   <Button DockPanel.Dock="Right" Content="Cancel" Click="CancelClick" Style="{StaticResource ghost}"/>
+   <TextBlock x:Name="Hint" Style="{StaticResource sub}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="12"/>
+  </DockPanel>
+ </Grid>
+</UserControl>

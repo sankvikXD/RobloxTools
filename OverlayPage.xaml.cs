@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Net;
-using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +20,14 @@ public partial class OverlayPage : UserControl
     readonly ObservableCollection<OverlayClient> clients = [];
     internal IReadOnlyList<OverlayClient> Clients => clients;
     bool eco;
+    int delay = 950;
+    internal void SetScanDelay(int milliseconds)
+    {
+        delay = milliseconds;
+        foreach (var client in clients) client.ScanDelay = delay;
+    }
+    internal readonly List<ClientStats> History = [];
+    internal bool Busy => picking || monitors.Count != 0 || LivePanel.Visibility!=Visibility.Visible;
     internal void SetEco(bool enabled)
     {
         eco = enabled;
@@ -31,6 +37,7 @@ public partial class OverlayPage : UserControl
     internal void UpdatePreviewStorage()
     {
         bool show = Visibility == Visibility.Visible && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
+        if (!show) RegionImage.Source=null;
         foreach (var c in clients)
             c.SetStorage(eco, show && Selected == c);
     }
@@ -50,6 +57,8 @@ public partial class OverlayPage : UserControl
     {
         InitializeComponent();
         ClientList.ItemsSource = clients;
+        Matches.ItemsSource=matches;
+        DeliveryChanged(this,new());
         Update();
     }
 
@@ -60,13 +69,18 @@ public partial class OverlayPage : UserControl
         foreach (var old in clients.Where(c => !found.Contains(c.Window)).ToArray())
         {
             bool attached = old.Attached;
+            old.Stats.Open.Stop();
             old.Detach();
             clients.Remove(old);
             if (attached) Note($"{old.Name} closed and was detached.");
         }
         foreach (var window in found)
             if (!clients.Any(c => c.Window == window))
-                clients.Add(new OverlayClient(nextNumber++,window) { Eco = eco });
+            {
+                var client = new OverlayClient(nextNumber++,window) { Eco = eco, ScanDelay = delay };
+                clients.Add(client);
+                History.Add(client.Stats);
+            }
         if (Selected == null && clients.Count > 0) ClientList.SelectedIndex = 0;
         Update();
     }
@@ -76,10 +90,21 @@ public partial class OverlayPage : UserControl
         int count = clients.Count(c => c.Attached);
         int running = monitors.Count;
         Count.Text = running > 0 ? $"{running} running  ·  {count} attached" : $"{count} attached";
-        Ping.IsEnabled = WatchText.IsEnabled = Hook.IsEnabled = running == 0;
+        WatchText.IsEnabled = running == 0;
+        Hook.IsEnabled = Ping.IsEnabled = running==0 && UseDiscord.IsChecked==true;
+        RulesButton.IsEnabled = !picking && running == 0;
         StartButton.IsEnabled = running > 0 || (!picking && count > 0);
         StartButton.Content = running > 0 ? "Stop all" : "Start all";
-        StartButton.Background = (Brush)FindResource(running > 0 ? "resetAccent" : "accent");
+        if (running>0)
+        {
+            StartButton.Background=(Brush)FindResource("resetAccent");
+            StartButton.Foreground=Brushes.Black;
+        }
+        else
+        {
+            StartButton.ClearValue(BackgroundProperty);
+            StartButton.ClearValue(ForegroundProperty);
+        }
         KeyTip.Text = running > 0 && hotkey == 0 ? "F8 is in use" : "F8 stops all";
         int paused = monitors.Count(c => c.Paused);
         Report?.Invoke(running == 0 ? "Overlay off" : paused == running ? $"Overlay paused · {paused}" :
@@ -91,6 +116,10 @@ public partial class OverlayPage : UserControl
         Inspector.Visibility = client == null ? Visibility.Collapsed : Visibility.Visible;
         Guide.Visibility = client == null ? Visibility.Visible : Visibility.Collapsed;
         NoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RegionsButton.IsEnabled=client!=null && !picking;
+        DeliverySettings.IsEnabled=running==0;
+        DeliverySettings.Opacity=running>0 ? .55 : 1;
+        if (RegionsPanel.Visibility==Visibility.Visible && IsVisible) RefreshRegions();
         if (client == null) return;
         EmptyRegion.Visibility = client.Attached ? Visibility.Collapsed : Visibility.Visible;
         Select.Content = client.Attached ? $"Change · {client.Area.Width} × {client.Area.Height}" : "Attach & select area";
@@ -108,7 +137,7 @@ public partial class OverlayPage : UserControl
         Single.IsEnabled = !picking && client.Attached;
     }
 
-    void SelectedClient(object s, SelectionChangedEventArgs e) { UpdatePreviewStorage(); Update(); }
+    void SelectedClient(object s, SelectionChangedEventArgs e) { UpdatePreviewStorage(); Update(); ShowMatch(); }
     void RefreshClick(object s, RoutedEventArgs e) => Sync(GameWindow.List());
     void FocusClient(object s, RoutedEventArgs e) => Selected?.Window.Focus();
     void HookChanged(object s, RoutedEventArgs e) => Hint.Visibility = Hook.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -117,7 +146,8 @@ public partial class OverlayPage : UserControl
         PingHint.Visibility = Ping.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         bool valid = DiscordPing.TryParse(Ping.Text, out var ping);
         PingType.Text = !valid ? "Invalid ID" : ping == null ? "Optional" : ping.IsRole ? "Role" : "User";
-        PingType.Foreground = !valid ? Brushes.LightSalmon : (Brush)FindResource(ping == null ? "muted" : "accent");
+        if (!valid) PingType.Foreground=Brushes.LightSalmon;
+        else PingType.SetResourceReference(ForegroundProperty,ping==null ? "muted" : "accent");
     }
     void WatchChanged(object s, TextChangedEventArgs e)
     {
@@ -129,8 +159,8 @@ public partial class OverlayPage : UserControl
     void PreviewChanged(object s, TextChangedEventArgs e) => ShowMatch();
     void ShowMatch()
     {
-        MatchLabel.Text = previewWatch == null || string.IsNullOrWhiteSpace(Recognized.Text) ? "" :
-            previewWatch.Matches(Recognized.Text) ? "Match found" : "No match";
+        MatchLabel.Text = Selected?.Regions.FirstOrDefault()?.Numeric==true || previewWatch == null || string.IsNullOrWhiteSpace(Recognized.Text) ? "" :
+            previewWatch.Matches(Recognized.Text) || extras.Any(r => new TextWatch(r.Phrase).Matches(Recognized.Text)) ? "Match found" : "No match";
     }
     OcrEngine Engine(OverlayClient client) => OcrEngine.TryCreateFromLanguage(languages[client.LanguageIndex]) ?? throw new InvalidOperationException();
 
@@ -138,6 +168,7 @@ public partial class OverlayPage : UserControl
     {
         Detail.Foreground = error ? Brushes.LightSalmon : (Brush)FindResource("muted");
         Detail.Text = message;
+        if (RegionsPanel.Visibility==Visibility.Visible) RegionNote.Text=message;
     }
 
     async void NextLanguage(object s, RoutedEventArgs e)
@@ -149,8 +180,11 @@ public partial class OverlayPage : UserControl
         try
         {
             if (client.Preview is not { } image) return;
-            var text = await Recognition.Read(image,Engine(client));
-            if (clients.Contains(client)) client.UpdatePreview(image,text);
+            var engine=Engine(client);
+            var text = client.Regions[0].Numeric ? await Recognition.ReadNumber(image,engine) : await Recognition.Read(image,engine);
+            foreach (var region in client.Regions.Skip(1).ToArray())
+                if (region.Preview is {} extra) region.Text=region.Numeric ? await Recognition.ReadNumber(extra,engine) : await Recognition.Read(extra,engine);
+            if (clients.Contains(client) && client.Attached) client.UpdatePreview(image,text);
         }
         catch (Exception) { Note("Could not read the selection. Check your Windows OCR languages.",true); }
         finally { picking = false; Update(); }
@@ -171,7 +205,7 @@ public partial class OverlayPage : UserControl
         if (Selected != null) await Pick(Selected);
     }
 
-    async Task Pick(OverlayClient client)
+    async Task Pick(OverlayClient client,bool numeric=false,int? index=null)
     {
         if (picking || client.Running || closed) return;
         if (languages.Length == 0) { Note("Install a Windows OCR language pack first.",true); return; }
@@ -196,9 +230,24 @@ public partial class OverlayPage : UserControl
             // Copy the region once so a small preview never retains the full screenshot.
             var image = new WriteableBitmap(new CroppedBitmap(shot,area));
             image.Freeze();
-            string text = await Recognition.Read(image,Engine(client));
+            bool number=index==null ? client.Regions.FirstOrDefault()?.Numeric==true : numeric;
+            string text = number ? await Recognition.ReadNumber(image,Engine(client)) : await Recognition.Read(image,Engine(client));
             if (closed || !clients.Contains(client)) return;
-            client.SetArea(shot.PixelWidth,shot.PixelHeight,area,image,text);
+            if (!client.Window.Exists) return;
+            if (index==null) client.SetArea(shot.PixelWidth,shot.PixelHeight,area,image,text);
+            else
+            {
+                if (client.Attached && (shot.PixelWidth!=client.Width || shot.PixelHeight!=client.Height))
+                { Note("The window changed size. Detach and select the regions again.",true); return; }
+                var list=Selections(client);
+                var selection=new TrackedRegion(area,image,text,numeric);
+                if (index<list.Count && selection.Tracker!=null && list[index.Value].Tracker is {} old)
+                    selection.Tracker.Rule=old.Rule;
+                if (index==list.Count) list.Add(selection);
+                else list[index.Value]=selection;
+                client.ReplaceRegions(shot.PixelWidth,shot.PixelHeight,list);
+                client.Viewed=index.Value;
+            }
             Note(text.Length == 0 ? "No text detected yet. Check the area and language." :
                 $"{client.Name} attached. Review the preview before starting. Background windows are included.");
         }
@@ -212,8 +261,48 @@ public partial class OverlayPage : UserControl
         return 0;
     }
 
+    internal Action? StopWindowAlerts;
+    internal Action? StopReports;
+    internal void StartAttached()
+    {
+        if (!Busy && !closed) Start(clients.Where(c=>c.Attached).ToArray());
+    }
+    internal Discord Sender
+    {
+        get
+        {
+#if DEBUG
+            if (TestDelivery!=null) return TestDelivery;
+#endif
+            return Discord.Live;
+        }
+    }
+    bool alertKey,reportKey;
+    internal bool RequestReportKey(bool enabled)
+    {
+        reportKey=enabled;
+        if (enabled) AcquireKey();
+        else if (monitors.Count==0) ReleaseKey();
+        return hotkey!=0;
+    }
+    internal bool RequestAlertKey(bool enabled)
+    {
+        alertKey=enabled;
+        if (enabled) AcquireKey();
+        else if (monitors.Count==0) ReleaseKey();
+        return hotkey!=0;
+    }
+
+    void AcquireKey()
+    {
+        if (hotkey!=0 || Window.GetWindow(this) is not {} window) return;
+        var owner = new WindowInteropHelper(window).Handle;
+        if (owner != 0 && RegisterHotKey(owner, StopId, 0x4000, 0x77)) hotkey = owner;
+    }
+
     void ReleaseKey()
     {
+        if ((alertKey || reportKey) && !closed) return;
         if (hotkey != 0) UnregisterHotKey(hotkey, StopId);
         hotkey = 0;
     }
@@ -225,8 +314,10 @@ public partial class OverlayPage : UserControl
         Stop();
         ReleaseKey();
     }
-    internal void Stop()
+    internal void Stop(bool includeWindowAlerts=true)
     {
+        StopReports?.Invoke();
+        if (includeWindowAlerts) StopWindowAlerts?.Invoke();
         foreach (var client in monitors.ToArray()) client.Stop();
         if (monitors.Count > 0 && !closed) Note("Sending stopped for all clients.");
     }
@@ -246,48 +337,40 @@ public partial class OverlayPage : UserControl
     void Start(OverlayClient[] targets)
     {
         if (picking || closed || targets.Length == 0) return;
-        if (previewWatch == null)
+        bool phrases=targets.Any(c=>c.Regions.Any(r=>!r.Numeric));
+        if (phrases && previewWatch == null)
         {
             Note("Enter a word or phrase in Watch text first.", true);
             WatchText.Focus();
             return;
         }
-        string phrase = previewWatch.Phrase;
-        var hook = Discord.Parse(Hook.Password);
-        if (hook == null) { Note("Enter a valid Discord webhook URL for all clients.",true); Hook.Focus(); return; }
-        if (!DiscordPing.TryParse(Ping.Text, out var ping))
+        WatchRule[] rules;
+        try { rules = !phrases ? [] : WatchRule.Validate([new(previewWatch!.Phrase,firstMessage,Ping.Text,firstCooldown),..extras]); }
+        catch (FormatException ex) { Note(ex.Message,true); return; }
+        Uri? hook=null;
+        bool triggers=targets.Any(c=>c.Regions.Any(r=>r.Tracker?.Rule.Enabled==true));
+        DiscordPing? numberPing=null;
+        if (triggers && !DiscordPing.TryParse(Ping.Text,out numberPing)) { Note("Check the Discord ping for number alerts.",true); return; }
+        if ((phrases || triggers) && UseDiscord.IsChecked==true && !string.IsNullOrWhiteSpace(Hook.Password))
         {
-            Note("Enter a Discord user ID, role:ID or a mention. Leave Discord ping blank for no ping.",true);
-            Ping.Focus();
-            return;
+            hook=Discord.Parse(Hook.Password);
+            if (hook==null) { Note("Check the Discord URL or turn off Use webhook in Alerts.",true); Hook.Focus(); return; }
         }
-        var destination = new DiscordTarget(hook, ping);
-        if (monitors.Count == 0)
-        {
-            var owner = new WindowInteropHelper(Window.GetWindow(this)).Handle;
-            if (owner != 0 && RegisterHotKey(owner, StopId, 0x4000, 0x77)) hotkey = owner;
-        }
-        Note(ping == null ? "Watching in the background. One alert per appearance, without a ping." :
-            $"Watching in the background. Each alert will mention the selected {(ping.IsRole ? "role" : "user")}.");
+        var options=new AlertOptions(KeepImages.IsChecked==true,hook!=null && UploadImages.IsChecked==true,
+            Desktop.IsChecked==true ? DesktopNotify : null,Record,numberPing);
+        AcquireKey();
+        Note(!phrases && triggers ? (hook==null ? "Local number alerts on." : "Number alerts on · Discord text only.") :
+            !phrases ? "Tracking numbers locally. Open Regions for earnings." :
+            $"Watching {rules.Length} rule(s) per text region · {(hook==null ? "Local only" : options.UploadCrop ? "Discord with screenshots" : "Discord text only")}.");
         foreach (var client in targets)
-            if (client.Attached && monitors.Add(client)) _ = RunClient(client,destination,phrase);
+            if (client.Attached && monitors.Add(client)) _ = RunClient(client,hook,rules,options);
         if (monitors.Count == 0) ReleaseKey();
         Update();
     }
 
-    async Task RunClient(OverlayClient client, DiscordTarget destination, string phrase)
+    async Task RunClient(OverlayClient client, Uri? hook, WatchRule[] rules,AlertOptions options)
     {
-        var delivery = Discord.Live;
-#if DEBUG
-        delivery = TestDelivery ?? delivery;
-#endif
-        try { await client.Run(delivery,destination,Engine(client),phrase); }
-        catch (HttpRequestException ex)
-        {
-            Stop();
-            Note(ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                ? "Discord rejected the shared webhook. Check the URL." : "Discord delivery failed. Check your connection.",true);
-        }
+        try { await client.Run(Sender,hook,Engine(client),rules,options); }
         catch (Exception) { if (!closed) Note($"Could not start OCR for {client.Name}.",true); }
         finally
         {

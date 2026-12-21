@@ -1,11 +1,11 @@
 <Window x:Class="RobloxTools.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:RobloxTools"
- Title="RobloxTools" WindowStyle="None" Background="#202125" Foreground="#F6F7F9" Width="800" Height="510" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" PreviewKeyDown="KeyPressed">
+ Title="RobloxTools" WindowStyle="None" Background="{DynamicResource canvas}" Foreground="#F6F7F9" Width="800" Height="510" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" PreviewKeyDown="KeyPressed">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="12" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
  <Window.Resources><ResourceDictionary Source="Theme.xaml"/></Window.Resources>
  <Grid x:Name="Shell">
   <Grid x:Name="Pages">
    <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition/><RowDefinition Height="36"/></Grid.RowDefinitions>
-   <Border BorderBrush="{StaticResource line}" BorderThickness="0,0,0,1">
+   <Border BorderBrush="{DynamicResource line}" BorderThickness="0,0,0,1">
     <Grid>
      <TextBlock FontWeight="SemiBold" FontSize="15" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="22,0,0,0">Roblox<Run Foreground="#B6BAC1">Tools</Run></TextBlock>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -15,8 +15,14 @@
        <Button Style="{StaticResource nav}" x:Name="ResourcesTab" Click="PageClick" Content="Resources"/>
        <Ellipse x:Name="MemoryWarning" Width="6" Height="6" Fill="#FFB294" HorizontalAlignment="Right" Margin="0,0,4,0" Visibility="Collapsed" IsHitTestVisible="False"/>
       </Grid>
+      <Grid>
+       <Button Style="{StaticResource nav}" x:Name="SessionTab" Click="PageClick" Content="Session"/>
+       <Ellipse x:Name="UpdateDot" Width="6" Height="6" Fill="{DynamicResource accent}" HorizontalAlignment="Right" Margin="0,0,9,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+      </Grid>
      </StackPanel>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0" WindowChrome.IsHitTestVisibleInChrome="True">
+      <Button x:Name="TrayButton" Style="{StaticResource icon}" Content="&#xE70D;" FontSize="13" Click="ToTray" ToolTip="Minimize to tray" AutomationProperties.Name="Minimize to tray"/>
+      <Button x:Name="ThemeButton" Style="{StaticResource icon}" Content="&#xE790;" Click="OpenThemes" ToolTip="Appearance" AutomationProperties.Name="Appearance" FontSize="14"/>
       <Button Style="{StaticResource icon}" Content="&#xE921;" Click="Minimize" ToolTip="Minimize"/>
       <Button Style="{StaticResource icon}" x:Name="MaxButton" Content="&#xE922;" Click="Maximize" ToolTip="Maximize"/>
       <Button Style="{StaticResource icon}" Content="&#xE8BB;" Click="Exit" ToolTip="Close"/>
@@ -30,13 +36,17 @@
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
       <Button Style="{StaticResource primary}" Click="Add" Content="Add account"/>
      </StackPanel>
-     <Button Style="{StaticResource ghost}" HorizontalAlignment="Center" Click="HowTo" Content="How it works" FontSize="12" Margin="0,6,0,0"/>
+     <Button Style="{StaticResource ghost}" HorizontalAlignment="Center" Content="Find games" Click="OpenTools" Tag="Games" Margin="0,6,0,0"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+      <Button Style="{StaticResource ghost}" Click="HowTo" Content="How it works" FontSize="12"/>
+      <Button Style="{StaticResource ghost}" Click="OpenTools" Tag="Backup" Content="Settings backup" FontSize="12"/>
+     </StackPanel>
     </StackPanel>
     <Grid x:Name="Library" Visibility="Collapsed">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <DockPanel Margin="0,0,0,14">
       <Button DockPanel.Dock="Right" Style="{StaticResource primary}" Click="Add" Content="Add account" Margin="8,0,0,0"/>
-      <Border DockPanel.Dock="Right" Style="{StaticResource field}" Width="188">
+      <Border DockPanel.Dock="Right" Style="{StaticResource field}" Width="148">
        <DockPanel>
         <TextBlock Style="{StaticResource glyph}" Text="&#xE721;" Foreground="{StaticResource muted}"/>
         <Grid>
@@ -45,36 +55,24 @@
         </Grid>
        </DockPanel>
       </Border>
+      <Button DockPanel.Dock="Right" Content="Workspaces" Tag="Workspaces" Click="OpenTools" Padding="10,0" Margin="0,0,8,0"/>
+      <Button DockPanel.Dock="Right" Content="Quick Launch" Tag="Quick" Click="OpenTools" Padding="10,0" Margin="0,0,8,0"/>
       <StackPanel Orientation="Horizontal">
-       <TextBlock Style="{StaticResource h1}" Text="My accounts"/>
+       <Button x:Name="GroupButton" Tag="Groups" Click="OpenTools" ToolTip="Manage account groups" MaxWidth="124" Padding="10,0" Content="All accounts  ▾">
+        <Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate></Button.ContentTemplate>
+       </Button>
        <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="{StaticResource muted}" Margin="9,2,0,0"/>
       </StackPanel>
      </DockPanel>
      <Grid Grid.Row="1">
       <ScrollViewer x:Name="CardScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
        <ScrollViewer.Resources>
-        <Style TargetType="ScrollBar">
-         <Setter Property="Width" Value="12"/>
-         <Setter Property="Template">
-          <Setter.Value><ControlTemplate TargetType="ScrollBar">
-           <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical" Margin="5,0,0,0">
-            <Track.DecreaseRepeatButton><RepeatButton Opacity="0" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
-            <Track.Thumb><Thumb Background="#50545C"><Thumb.Template><ControlTemplate TargetType="Thumb">
-             <Border x:Name="Grip" CornerRadius="4" Background="{TemplateBinding Background}"/>
-             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#787E88"/></Trigger>
-             </ControlTemplate.Triggers>
-            </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
-            <Track.IncreaseRepeatButton><RepeatButton Opacity="0" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
-           </Track>
-          </ControlTemplate></Setter.Value>
-         </Setter>
-        </Style>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource thinScroll}"/>
        </ScrollViewer.Resources>
        <ItemsControl x:Name="Rows">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate><DataTemplate>
-         <Border CornerRadius="16" Background="#292B30" BorderBrush="#404249" BorderThickness="1" Padding="12,7,12,12">
+         <Border CornerRadius="16" Background="{DynamicResource panel}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="12,7,12,12">
           <Grid>
            <Grid.RowDefinitions>
             <RowDefinition Height="27"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="40"/>
@@ -82,6 +80,7 @@
            <DockPanel Margin="2,0,-6,0">
             <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Width="27" Height="27" Content="&#xE74D;" Click="Remove" ToolTip="Remove profile" AutomationProperties.Name="Remove profile"/>
             <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Width="27" Height="27" Content="&#xE70F;" Click="Edit" ToolTip="Edit label" AutomationProperties.Name="Edit label"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Width="27" Height="27" Content="&#xE72C;" Click="RepairCard" ToolTip="Repair profile · Sign in again" AutomationProperties.Name="Repair profile"/>
             <StackPanel Orientation="Horizontal" ToolTip="Roblox presence">
              <Ellipse Width="7" Height="7" Fill="{Binding Indicator}" Margin="0,1,7,0"/>
              <TextBlock Text="{Binding Status}" Foreground="#C5C9D0" VerticalAlignment="Center" FontSize="12"/>
@@ -89,7 +88,7 @@
            </DockPanel>
            <Viewbox Grid.Row="1" MaxWidth="88" MaxHeight="88" Margin="0,2,0,6" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
             <Grid Width="88" Height="88">
-             <Ellipse Fill="#3A3E46"/>
+             <Ellipse Fill="{DynamicResource controlSurface}"/>
              <TextBlock x:Name="Initial" Text="{Binding Initial}" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Foreground="#D2D7E0"/>
              <Ellipse Stroke="#20FFFFFF" StrokeThickness="1">
               <Ellipse.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Ellipse.Fill>
@@ -98,16 +97,23 @@
            </Viewbox>
            <TextBlock Grid.Row="2" Text="{Binding Account.Name}" ToolTip="{Binding Account.Name}" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="16"/>
            <TextBlock Grid.Row="3" Text="{Binding Account.Handle}" ToolTip="{Binding Account.Handle}" Foreground="#B4B9C1" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13"/>
-           <TextBlock Grid.Row="4" x:Name="Alias" Text="{Binding Alias}" ToolTip="{Binding Alias}" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{StaticResource accent}" Margin="0,2,0,0"/>
+           <TextBlock Grid.Row="4" x:Name="Alias" Text="{Binding Alias}" ToolTip="{Binding Alias}" TextAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource accent}" Margin="0,2,0,0"/>
            <DockPanel Grid.Row="5" VerticalAlignment="Bottom">
             <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Width="29" Height="30" Margin="4,0,0,0" Content="&#xE774;" Click="OpenProfile" ToolTip="Open this web profile" AutomationProperties.Name="Open web profile"/>
-            <Button Height="30" Background="#34373D" BorderBrush="#464950" Click="PlayProfile" ToolTip="Launch the entered Place ID in Roblox Player with this account">
-             <TextBlock Text="{Binding Account.Handle, StringFormat='Play as {0}'}" TextTrimming="CharacterEllipsis" FontSize="12"/>
-            </Button>
+            <Grid>
+             <Button x:Name="SignInAgain" Visibility="Collapsed" Height="30" Padding="6,0" Style="{StaticResource primary}" Click="RepairCard" Content="Sign in again"/>
+             <Button x:Name="CardPlay" Height="30" Background="{DynamicResource controlSurface}" BorderBrush="{DynamicResource line}" Click="PlayProfile" ToolTip="Launch the entered Place ID in Roblox Player with this account">
+              <TextBlock Text="{Binding Account.Handle, StringFormat='Play as {0}'}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+             </Button>
+            </Grid>
            </DockPanel>
           </Grid>
          </Border>
          <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding NeedsSignIn}" Value="True">
+           <Setter TargetName="CardPlay" Property="Visibility" Value="Collapsed"/>
+           <Setter TargetName="SignInAgain" Property="Visibility" Value="Visible"/>
+          </DataTrigger>
           <DataTrigger Binding="{Binding Avatar}" Value="{x:Null}"><Setter TargetName="Initial" Property="Visibility" Value="Visible"/></DataTrigger>
           <DataTrigger Binding="{Binding Alias}" Value=""><Setter TargetName="Alias" Property="Visibility" Value="Collapsed"/></DataTrigger>
          </DataTemplate.Triggers>
@@ -118,18 +124,203 @@
      </Grid>
      <DockPanel Grid.Row="2" Margin="0,14,0,0">
       <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xECA5;" Click="Tile" ToolTip="Tile web profiles" AutomationProperties.Name="Tile web profiles" Margin="5,0,0,0"/>
-      <Button DockPanel.Dock="Right" Content="Open web profiles" Click="OpenAll" Margin="8,0,0,0"/>
+      <Button DockPanel.Dock="Right" Content="&#xE774;" FontFamily="Segoe MDL2 Assets" Style="{StaticResource icon}" ToolTip="Open matching web profiles" AutomationProperties.Name="Open matching web profiles" Click="OpenAll" Margin="5,0,0,0"/>
       <Button DockPanel.Dock="Right" x:Name="LaunchButton" Style="{StaticResource primary}" Content="Play…" Click="ChooseProfile" ToolTip="Choose the linked account to play with" Margin="8,0,0,0"/>
-      <Border Style="{StaticResource field}"><Grid>
+      <Button DockPanel.Dock="Right" Content="☆ Favorites" Click="FavoritesClick" Margin="6,0,0,0" Padding="9,0"/>
+      <Button DockPanel.Dock="Right" Content="Servers" Tag="Servers" Click="OpenTools" Margin="6,0,0,0" Padding="9,0"/>
+      <Button DockPanel.Dock="Right" Content="Find game" Tag="Games" Click="OpenTools" Margin="6,0,0,0" Padding="9,0"/>
+      <Grid>
+      <Border x:Name="PlaceField" Style="{StaticResource field}"><Grid>
        <TextBlock Text="Game link or Place ID" TextTrimming="CharacterEllipsis" Foreground="#989CA4" VerticalAlignment="Center" x:Name="PlaceHint" IsHitTestVisible="False"/>
        <TextBox x:Name="Place" ToolTip="Only the Place ID is saved. Clear the field to forget it." TextChanged="PlaceChanged" AutomationProperties.Name="Game link or Place ID"/>
       </Grid></Border>
+      <Button x:Name="ServerChip" Click="ClearServer" Visibility="Collapsed" Padding="8,0" ToolTip="Clear private server selection">
+       <Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate></Button.ContentTemplate>
+      </Button>
+      </Grid>
      </DockPanel>
     </Grid>
+    <DockPanel x:Name="FavoritesPanel" Background="{DynamicResource canvas}" Visibility="Collapsed">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <Button DockPanel.Dock="Right" Style="{StaticResource ghost}" Content="Back to accounts" Click="HideFavorites"/>
+      <TextBlock Text="Game favorites" Style="{StaticResource h1}"/>
+     </DockPanel>
+     <DockPanel DockPanel.Dock="Top">
+      <Button DockPanel.Dock="Right" Style="{StaticResource primary}" Click="AddGame" Content="+ Add favorite" Margin="8,0,0,0"/>
+      <Border Style="{StaticResource field}"><TextBox x:Name="GameInput" AutomationProperties.Name="Game link or Place ID"/></Border>
+     </DockPanel>
+     <TextBlock x:Name="GameFeedback" DockPanel.Dock="Top" Style="{StaticResource sub}" Margin="0,7,0,10"/>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="GameList">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <Border Style="{StaticResource tile}" Padding="9">
+         <DockPanel>
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
+           <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xE74D;" Tag="{Binding Id}" Click="ForgetGame" ToolTip="Remove favorite"/>
+           <Button Content="Play…" Height="30" Tag="{Binding Id}" Click="PlayGame"/>
+          </DockPanel>
+          <TextBlock DockPanel.Dock="Bottom" Text="{Binding Id}" Foreground="{StaticResource muted}" FontSize="11" />
+          <TextBlock DockPanel.Dock="Bottom" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Margin="0,6,0,0"/>
+          <Button Tag="{Binding Id}" Click="SelectGame" Height="Auto" Padding="0" Background="{DynamicResource inputSurface}" ToolTip="Use this Place ID on Accounts">
+           <Grid><TextBlock Text="☆" Foreground="{StaticResource muted}" FontSize="26" HorizontalAlignment="Center" VerticalAlignment="Center"/><Image Source="{Binding Cover}" Stretch="Uniform"/></Grid>
+          </Button>
+         </DockPanel>
+        </Border>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+    </DockPanel>
+    <DockPanel x:Name="ToolsPanel" Visibility="Collapsed" Background="{DynamicResource canvas}">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <Button DockPanel.Dock="Right" Style="{StaticResource primary}" Click="CloseTools" Content="Done"/>
+      <StackPanel Orientation="Horizontal" x:Name="ToolTabs">
+       <Button Tag="Quick" Content="Quick Launch" Click="OpenTools" Padding="9,0"/>
+       <Button Tag="Games" Content="Game search" Click="OpenTools" Padding="9,0"/>
+       <Button Tag="Servers" Content="Private servers" Click="OpenTools" Padding="9,0"/>
+       <Button Tag="Groups" Content="Groups" Click="OpenTools" Padding="9,0"/>
+       <Button Tag="Workspaces" Content="Workspaces" Click="OpenTools" Padding="9,0"/>
+       <Button Tag="Backup" Content="Backup" Click="OpenTools" Padding="9,0"/>
+      </StackPanel>
+     </DockPanel>
+     <TextBlock x:Name="ToolNote" DockPanel.Dock="Bottom" Margin="0,9,0,0" Style="{StaticResource sub}" FontSize="12"/>
+     <Grid>
+     <Border x:Name="BackupPanel" Visibility="Collapsed" Style="{StaticResource tile}" Padding="22" VerticalAlignment="Center">
+      <StackPanel>
+       <TextBlock Text="Settings backup" Style="{StaticResource h1}"/>
+       <TextBlock Margin="0,10,0,8" Style="{StaticResource sub}" Text="Export your theme, favorites, groups, shortcuts and workspaces as JSON. The file includes account IDs, server names and OCR rules. Keep it private."/>
+       <TextBlock Style="{StaticResource sub}" Text="Link your accounts and save private servers under their original names before importing. Import adds missing entries and applies the saved theme."/>
+       <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+        <Button Content="Export settings" Style="{StaticResource primary}" Click="ExportSettings"/>
+        <Button Content="Import settings…" Margin="8,0,0,0" Click="ImportSettings"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
+     <DockPanel x:Name="Discovery">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+       <Button DockPanel.Dock="Right" Content="Search" Click="FindGames" Margin="8,0,0,0"/>
+       <Border Style="{StaticResource field}">
+        <Grid>
+         <TextBlock x:Name="QueryHint" Text="Search Roblox by game name" Foreground="{StaticResource muted}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+         <TextBox x:Name="Query" MaxLength="100" AutomationProperties.Name="Search for a game" KeyDown="SearchKey" TextChanged="QueryChanged"/>
+        </Grid>
+       </Border>
+      </DockPanel>
+      <ScrollViewer x:Name="ResultScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource thinScroll}"/></ScrollViewer.Resources>
+       <ItemsControl x:Name="GameResults">
+        <ItemsControl.ItemTemplate><DataTemplate>
+         <Border Style="{StaticResource tile}" Padding="13,9" Margin="0,0,3,6">
+          <DockPanel>
+           <Button DockPanel.Dock="Right" Content="Play…" Height="30" Click="PlayResult" Margin="6,0,0,0"/>
+           <Button DockPanel.Dock="Right" Content="Select" Height="30" Click="SelectResult" Margin="6,0,0,0"/>
+           <Button DockPanel.Dock="Right" Content="☆" ToolTip="Add to favorites" FontSize="17" Height="30" Click="StarResult"/>
+           <StackPanel Margin="0,0,8,0">
+            <TextBlock Style="{StaticResource h2}" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Style="{StaticResource sub}" Text="{Binding Details}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="12"/>
+           </StackPanel>
+          </DockPanel>
+         </Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </ScrollViewer>
+     </DockPanel>
+     <Grid x:Name="CollectionPanel">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource tile}" Padding="12">
+       <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Height="29" Margin="0,0,0,9">
+         <Button DockPanel.Dock="Right" x:Name="ClearFilter" Style="{StaticResource ghost}" Click="AllAccounts" Content="All accounts" Padding="7,0" FontSize="12"/>
+         <TextBlock x:Name="CollectionTitle" Style="{StaticResource h2}"/>
+        </DockPanel>
+        <Grid>
+         <TextBlock x:Name="NoEntries" Text="Nothing saved yet" Style="{StaticResource sub}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource thinScroll}"/></ScrollViewer.Resources>
+          <ItemsControl x:Name="EntryRows">
+           <ItemsControl.ItemTemplate><DataTemplate>
+            <Border BorderBrush="{DynamicResource line}" BorderThickness="0,0,0,1" Padding="0,7">
+             <DockPanel>
+              <Button DockPanel.Dock="Right" Style="{StaticResource icon}" ToolTip="Delete" Content="&#xE74D;" Click="DeleteEntry"/>
+              <Button DockPanel.Dock="Right" Style="{StaticResource icon}" ToolTip="Edit" Content="&#xE70F;" Click="EditEntry"/>
+              <Button DockPanel.Dock="Right" ToolTip="Create desktop shortcut" AutomationProperties.Name="Create desktop shortcut" Content="&#xE7F4;" Click="CreateDesktopShortcut">
+               <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource icon}">
+                 <Style.Triggers>
+                  <DataTrigger Binding="{Binding Quick}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                 </Style.Triggers>
+                </Style>
+               </Button.Style>
+              </Button>
+              <Button DockPanel.Dock="Right" Padding="9,0" FontSize="12" Content="{Binding Action}" Height="29" Click="UseEntry" Margin="0,0,5,0"/>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,4,0">
+               <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+               <TextBlock Text="{Binding Info}" ToolTip="{Binding Info}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource muted}" FontSize="11"/>
+              </StackPanel>
+             </DockPanel>
+            </Border>
+           </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+         </ScrollViewer>
+        </Grid>
+       </DockPanel>
+      </Border>
+      <Border Grid.Column="2" Style="{StaticResource tile}" Padding="12">
+       <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Height="29">
+         <Button DockPanel.Dock="Right" Content="New" Style="{StaticResource ghost}" FontSize="12" Click="NewEntry"/>
+         <TextBlock x:Name="EditorHeading" Style="{StaticResource h2}"/>
+        </DockPanel>
+        <Border Style="{StaticResource field}" DockPanel.Dock="Top" Margin="0,9,0,8">
+         <Grid>
+          <TextBlock x:Name="NameHint" Text="Name" Foreground="{StaticResource muted}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+          <TextBox x:Name="EntryName" MaxLength="48" TextChanged="NameChanged" AutomationProperties.Name="Name"/>
+         </Grid>
+        </Border>
+        <Button DockPanel.Dock="Bottom" x:Name="SaveEntryButton" Content="Save" Click="SaveEntry" Style="{StaticResource primary}" Margin="0,8,0,0"/>
+        <StackPanel x:Name="InvitePanel">
+         <TextBlock Text="Roblox invite link" Style="{StaticResource sub}" Margin="0,3,0,5"/>
+         <Border Style="{StaticResource field}"><PasswordBox x:Name="Invite" MaxLength="2048" Background="Transparent" Foreground="White" BorderThickness="0" VerticalContentAlignment="Center" AutomationProperties.Name="Invite link"/></Border>
+         <TextBlock x:Name="InviteHint" Style="{StaticResource sub}" FontSize="12" Margin="0,9,0,0"/>
+        </StackPanel>
+        <DockPanel x:Name="MemberPanel">
+         <Grid DockPanel.Dock="Top" x:Name="DestinationPanel" Margin="0,0,0,7">
+          <Button x:Name="DestinationButton" Click="PickDestination" Padding="8,0" AutomationProperties.Name="Choose destination">
+           <Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate></Button.ContentTemplate>
+          </Button>
+          <Popup x:Name="DestinationPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=DestinationButton}" StaysOpen="False" AllowsTransparency="True">
+           <Border Style="{StaticResource tile}" Width="{Binding PlacementTarget.ActualWidth,ElementName=DestinationPopup}" Padding="4" MaxHeight="220">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+             <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource thinScroll}"/></ScrollViewer.Resources>
+             <ItemsControl x:Name="DestinationList">
+              <ItemsControl.ItemTemplate><DataTemplate>
+               <Button Click="ChooseDestination" Height="30" Padding="6,0" Margin="1" ToolTip="{Binding Label}">
+                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" Foreground="White"/>
+               </Button>
+              </DataTemplate></ItemsControl.ItemTemplate>
+             </ItemsControl>
+            </ScrollViewer>
+           </Border>
+          </Popup>
+         </Grid>
+         <TextBlock x:Name="QuickHint" DockPanel.Dock="Top" Style="{StaticResource sub}" FontSize="12" Margin="0,0,0,4"/>
+         <TextBlock x:Name="WorkspaceHint" DockPanel.Dock="Top" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource sub}" FontSize="12" Margin="0,0,0,6"/>
+         <ScrollViewer x:Name="MemberScroll" VerticalScrollBarVisibility="Auto">
+          <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource thinScroll}"/></ScrollViewer.Resources>
+          <StackPanel x:Name="MemberRows"/>
+         </ScrollViewer>
+        </DockPanel>
+       </DockPanel>
+      </Border>
+     </Grid>
+     </Grid>
+    </DockPanel>
    </Grid>
+   <local:AppearancePage x:Name="Themes" Grid.Row="1" Visibility="Collapsed" Margin="22,16"/>
    <local:OverlayPage x:Name="Overlay" Grid.Row="1" Visibility="Collapsed" Margin="22,16"/>
+   <local:SessionPage x:Name="Session" Grid.Row="1" Visibility="Collapsed" Margin="22,16"/>
    <local:ResourcePage x:Name="MonitorPage" Grid.Row="1" Visibility="Collapsed" Margin="22,16"/>
-   <Border Grid.Row="2" BorderBrush="{StaticResource line}" BorderThickness="0,1,0,0" Padding="22,0">
+   <Border Grid.Row="2" BorderBrush="{DynamicResource line}" BorderThickness="0,1,0,0" Padding="22,0">
     <Grid>
      <StackPanel Orientation="Horizontal">
       <Ellipse x:Name="Dot" Width="6" Height="6" Fill="#94969F" Margin="0,1,8,0"/>
@@ -138,9 +329,9 @@
      <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
       <Button x:Name="StopPlay" Style="{StaticResource ghost}" Content="Cancel" Click="CancelPlay" FontSize="12" Height="28" Visibility="Collapsed"/>
       <Button x:Name="DesktopButton" Style="{StaticResource ghost}" Content="Desktop app" Click="LaunchDesktop" FontSize="12" Height="28" ToolTip="Open Player with its last desktop account"/>
-      <Border Width="1" Height="14" Background="#46484F" Margin="6,0,15,0"/>
+      <Border Width="1" Height="14" Background="{DynamicResource line}" Margin="6,0,15,0"/>
       <TextBlock x:Name="GameLabel" Style="{StaticResource sub}" VerticalAlignment="Center" Text="Roblox is not running" FontSize="12"/>
-      <Border Width="1" Height="14" Background="#46484F" Margin="15,0,6,0"/>
+      <Border Width="1" Height="14" Background="{DynamicResource line}" Margin="15,0,6,0"/>
       <Button x:Name="ResetButton" Click="ResetPlayer" Height="28" FontSize="12" Style="{StaticResource ghost}" Foreground="{StaticResource resetAccent}"
               ToolTip="Close all Roblox Player processes in this Windows session">
        <StackPanel Orientation="Horizontal">
@@ -153,10 +344,20 @@
    </Border>
   </Grid>
   <Grid x:Name="Modal" Visibility="Collapsed" Background="#AD0A0B0E" WindowChrome.IsHitTestVisibleInChrome="True" KeyboardNavigation.TabNavigation="Cycle">
-   <Border Style="{StaticResource tile}" BorderBrush="#494B53" Width="438" Padding="21" VerticalAlignment="Center">
+   <Border x:Name="DialogCard" Style="{StaticResource tile}" BorderBrush="{DynamicResource line}" Width="438" Padding="21" VerticalAlignment="Center">
     <StackPanel>
      <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xE8BB;" Click="Cancel" Margin="0,0,-8,0"/><TextBlock x:Name="DialogTitle" Style="{StaticResource h1}" FontSize="18"/></DockPanel>
      <TextBlock Style="{StaticResource sub}" x:Name="DialogText" Margin="0,12,0,0"/>
+     <ScrollViewer x:Name="NewsScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,14,0,0" MaxHeight="560">
+      <StackPanel Margin="0,0,12,0">
+       <StackPanel x:Name="NewsItems"/>
+       <StackPanel x:Name="NewsLinks" Visibility="Collapsed" Margin="0,14,0,0">
+      <Button Click="NewsLink" Tag="Quick" Content="Quick Launch  ·  Create a desktop shortcut" HorizontalContentAlignment="Left"/>
+      <Button Click="NewsLink" Tag="Workspaces" Content="Workspaces  ·  Save a window layout" HorizontalContentAlignment="Left" Margin="0,6"/>
+      <Button Click="NewsLink" Tag="Backup" Content="Settings backup  ·  Export preferences" HorizontalContentAlignment="Left"/>
+       </StackPanel>
+      </StackPanel>
+     </ScrollViewer>
      <ScrollViewer x:Name="Picker" MaxHeight="210" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
       <ItemsControl x:Name="Choices">
        <ItemsControl.ItemTemplate><DataTemplate>

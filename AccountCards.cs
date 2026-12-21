@@ -19,14 +19,15 @@ internal sealed class AccountCard(Profile account) : INotifyPropertyChanged
     public string Initial => Account.Nick[..1].ToUpperInvariant();
     public string Alias => Account.Label == Account.Name ? "" : Account.Label;
     public PresenceState Presence { get; private set; } = account.UserId > 0 ? PresenceState.Checking : PresenceState.Unknown;
-    public string Status => Presence switch
+    public bool NeedsSignIn { get; private set; }
+    public string Status => NeedsSignIn ? "Sign-in" : Presence switch
     {
         PresenceState.InGame => "In game",
         PresenceState.InStudio => "In Studio",
         PresenceState.Checking => "Checking…",
         _ => Presence.ToString()
     };
-    public string Indicator => Presence switch
+    public string Indicator => NeedsSignIn ? "#FFBB83" : Presence switch
     {
         PresenceState.Online => "#87D9B6",
         PresenceState.InGame => "#80B8FF",
@@ -34,6 +35,13 @@ internal sealed class AccountCard(Profile account) : INotifyPropertyChanged
         PresenceState.Offline => "#969BA5",
         _ => "#707580"
     };
+
+    public void RequireSignIn(bool required)
+    {
+        if (NeedsSignIn == required) return;
+        NeedsSignIn = required;
+        PropertyChanged?.Invoke(this, new(null));
+    }
 
     public void SetProfile(Profile profile)
     {

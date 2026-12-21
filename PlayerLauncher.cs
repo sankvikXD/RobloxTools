@@ -78,21 +78,29 @@ internal static class PlayerLauncher
         return Task.Run(() =>
         {
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            uint error = 2;
             foreach (var file in Candidates(local))
             {
                 token.ThrowIfCancellationRequested();
-                using var locked = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (!VerifyPlayer(file)) continue;
-                var start = new ProcessStartInfo(file) {
-                    WorkingDirectory = Path.GetDirectoryName(file)!,
-                    UseShellExecute = false
-                };
-                start.ArgumentList.Add(playUri);
-                token.ThrowIfCancellationRequested();
-                using var player = Process.Start(start);
-                return player == null ? 1u : 0u;
+                try
+                {
+                    using var locked = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (!VerifyPlayer(file)) { error = 191; continue; }
+                    var start = new ProcessStartInfo(file) {
+                        WorkingDirectory = Path.GetDirectoryName(file)!,
+                        UseShellExecute = false
+                    };
+                    start.ArgumentList.Add(playUri);
+                    token.ThrowIfCancellationRequested();
+                    using var player = Process.Start(start);
+                    return player == null ? 1u : 0u;
+                }
+                catch (FileNotFoundException) { continue; }
+                catch (UnauthorizedAccessException) { return 5u; }
+                catch (IOException ex) { return (uint)(ex.HResult & 0xffff); }
+                catch (System.ComponentModel.Win32Exception ex) { return (uint)ex.NativeErrorCode; }
             }
-            return 2u;
+            return error;
         }, token);
     }
 }

@@ -15,6 +15,7 @@ public class ProfileStore
 {
     public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RobloxTools");
     readonly string file;
+    internal string Folder=>Path.GetDirectoryName(file)!;
     public Profile[] Items { get; private set; }
 
     public ProfileStore(string? folder = null)

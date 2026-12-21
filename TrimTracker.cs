@@ -6,6 +6,9 @@ internal sealed class TrimTracker
     internal sealed class State
     {
         public int HighReadings;
+        public bool Excluded;
+        public long OverrideBytes;
+        public string Hold = "";
         public long LastSeen;
         public long ReadyAt;
         public long? LastBytes;
@@ -31,6 +34,8 @@ internal sealed class TrimTracker
     long nextGlobal;
     internal int Cooldown { get; set; } = 120;
     internal long Threshold { get; private set; }
+    internal int PressurePercent { get; set; }
+    internal long Limit(ProcessReading row) => Get(row) is { OverrideBytes: >0 } s ? s.OverrideBytes : Threshold;
 
     internal State? Get(ProcessReading row) => states.GetValueOrDefault(row.Key);
 
@@ -70,13 +75,15 @@ internal sealed class TrimTracker
                 state.ReadyAt = Math.Max(state.ReadyAt,now+15000);
             state.LastBytes = row.Bytes;
             state.LastSeen = now;
-            if (Threshold == 0 || state.AutoPaused || row.Bytes == null || row.Bytes < Threshold ||
+            state.Hold = state.Excluded ? "Excluded" : row.Foreground ? "Active window" :
+                PressurePercent>0 && !(sample.MemoryPercent >= PressurePercent) ? "Low pressure" : "";
+            if (Threshold == 0 || state.AutoPaused || state.Hold.Length>0 || row.Bytes == null || row.Bytes < Limit(row) ||
                 state.AutoSecondsLeft(now,Cooldown) > 0)
             {
                 state.HighReadings = 0;
                 continue;
             }
-            if (++state.HighReadings >= 3 && now >= nextGlobal) next ??= row;
+            if (++state.HighReadings >= 3 && now >= nextGlobal && (next == null || row.Bytes > next.Bytes)) next = row;
         }
         foreach (var key in states.Where(p=>sample.Time-p.Value.LastSeen>3600000).Select(p=>p.Key).ToArray())
             states.Remove(key);

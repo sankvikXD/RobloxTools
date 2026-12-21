@@ -43,9 +43,9 @@ try {
     Copy-Item "$core/LICENSE.TXT" "$notices/NET-LICENSE.txt"
     Copy-Item "$core/THIRD-PARTY-NOTICES.TXT" "$notices/NET-THIRD-PARTY-NOTICES.txt"
     Copy-Item "$desktop/LICENSE" "$notices/WindowsDesktop-LICENSE.txt"
-    Copy-Item README.md $payload
+    Copy-Item README.md,CHANGELOG.md $payload
     New-Item "$payload/docs" -ItemType Directory | Out-Null
-    Copy-Item docs/accounts.png,docs/overlay.png,docs/resources.png,docs/ram-history.png "$payload/docs"
+    Copy-Item docs/accounts.png,docs/overlay.png,docs/resources.png,docs/ram-history.png,docs/session.png,docs/rules.png,docs/manage.png,docs/events.png,docs/mini.png,docs/themes.png,docs/regions.png,docs/alerts.png,docs/triggers.png,docs/report.jpg "$payload/docs"
     foreach ($required in 'RobloxTools.exe','RobloxCore.dll','RobloxTools.dll','WebView2Loader.dll','coreclr.dll','PresentationFramework.dll') {
         if (!(Test-Path -LiteralPath "$payload/$required")) { throw "Missing $required" }
     }
@@ -94,7 +94,7 @@ try {
     & $Wix msi decompile "$work/$name.msi" -x "$work/extract" -o "$work/Check.wxs"
     if ($LASTEXITCODE) { throw 'MSI extraction failed.' }
     $xml = [xml](Get-Content "$work/Check.wxs" -Raw)
-    foreach ($dialog in 'WelcomeDlg','VerifyReadyDlg','ProgressDlg','ExitDialog','SetupFailure','MaintenanceTypeDlg') {
+    foreach ($dialog in 'WelcomeDlg','InstallDirDlg','BrowseDlg','RemovalOptions','VerifyReadyDlg','ProgressDlg','ExitDialog','SetupFailure','MaintenanceTypeDlg') {
         if (!$xml.SelectSingleNode("//*[local-name()='Dialog' and @Id='$dialog']")) {
             throw "Missing setup dialog $dialog"
         }

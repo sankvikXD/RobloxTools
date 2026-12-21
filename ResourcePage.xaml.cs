@@ -6,9 +6,12 @@ using System.Windows.Media;
 namespace RobloxTools;
 public sealed class HistoryGraph : FrameworkElement
 {
-    public Color Tint { get; set; }
+    public static readonly DependencyProperty TintProperty=DependencyProperty.Register(nameof(Tint),typeof(Color),
+        typeof(HistoryGraph),new FrameworkPropertyMetadata(Colors.Transparent,FrameworkPropertyMetadataOptions.AffectsRender));
+    public Color Tint { get=>(Color)GetValue(TintProperty); set=>SetValue(TintProperty,value); }
     internal (long Time,double? Load)[] Samples = [];
     internal double? Threshold;
+    internal int WindowMs=60000;
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth - 6, h = ActualHeight - 6;
@@ -33,7 +36,7 @@ public sealed class HistoryGraph : FrameworkElement
             var points = new List<Point>();
             do {
                 var sample = Samples[start++];
-                points.Add(new(3+w*(1-(Samples[^1].Time-sample.Time)/60000d),3+h*(1-sample.Load!.Value/100)));
+                points.Add(new(3+w*(1-(Samples[^1].Time-sample.Time)/(double)WindowMs),3+h*(1-sample.Load!.Value/100)));
             } while (start < Samples.Length && Samples[start].Load.HasValue && Samples[start].Time-Samples[start-1].Time < 5000);
             var path = new StreamGeometry();
             using (var ctx = path.Open())
@@ -74,21 +77,18 @@ public partial class ResourcePage : UserControl
         InitializeComponent();
         TriggerMB.TextChanged += SettingsChanged;
         Interval.TextChanged += SettingsChanged;
+        EventRows.ItemsSource=Events;
+        Section(OverviewButton);
+        UpdateProfile();
     }
 
-    void ToggleHistory(object sender,RoutedEventArgs e) => DisplayHistory(RamPanel.Visibility != Visibility.Visible);
-
-    internal void DisplayHistory(bool show)
-    {
-        RamPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        ProcessList.Visibility = SystemGraphs.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        Title.Text = show ? "RAM history" : "Resources";
-        RefreshView();
-    }
+    void ToggleHistory(object sender,RoutedEventArgs e) => DisplayHistory(true);
+    internal void DisplayHistory(bool show) => Section(show ? HistoryButton : OverviewButton);
 
     void OpenHistory(object sender,RoutedEventArgs e)
     {
         if (sender is not Button { Tag: ProcessReading row } || !row.Player) return;
+        metric=0;
         selected = row.Key;
         DisplayHistory(true);
     }
@@ -118,7 +118,7 @@ public partial class ResourcePage : UserControl
         AutoHelp.Foreground = Auto.IsEnabled ? (Brush)FindResource("muted") : Brushes.LightSalmon;
         AutoHelp.Text = !triggerOk ? "Enter a threshold from 1 to 1,048,576 MB." :
             !intervalOk ? "Enter a cooldown from 60 to 3600 seconds." :
-            "All clients · Trims after 3 high readings. May cause stutters.";
+            "Background · Trims after 3 high readings. May cause stutters.";
         RefreshView();
     }
 
@@ -130,8 +130,8 @@ public partial class ResourcePage : UserControl
         automation = enabled ? new CancellationTokenSource() : null;
         Trims.Configure(enabled ? (long)thresholdMB*1048576 : 0);
         TriggerMB.IsReadOnly = Interval.IsReadOnly = enabled;
-        AutoHelp.Text = enabled ? "All clients · Switch off to edit settings." :
-            "All clients · Trims after 3 high readings. May cause stutters.";
+        AutoHelp.Text = enabled ? "Background · Switch off to edit settings." :
+            "Background · Trims after 3 high readings. May cause stutters.";
         RefreshView();
     }
 
@@ -148,7 +148,7 @@ public partial class ResourcePage : UserControl
         var client = overlay?.Clients.FirstOrDefault(c=>c.Window.Pid == row.Pid);
         if (client == null || !history.Last().Rows.Any(r=>r.Key == row.Key)) return;
         var token = automatic ? automation!.Token : CancellationToken.None;
-        long threshold = automatic ? Trims.Threshold : 0;
+        long threshold = automatic ? Trims.Limit(row) : 0;
         trimming = true;
         RefreshView();
         TrimResult outcome;
@@ -167,6 +167,7 @@ public partial class ResourcePage : UserControl
         Trims.Complete(row,now,outcome,automatic);
         if (!outcome.Skipped)
         {
+            Record(row.Name,outcome.Before.HasValue ? automatic ? "Auto trim" : "Trim" : "Error",outcome.Message);
             result = outcome.Message;
             resultUntil = now+10000;
         }
@@ -195,17 +196,7 @@ public partial class ResourcePage : UserControl
         ClientTrim.Tag = client;
         ClientTrim.IsEnabled = client != null && !trimming && Remaining(client)==0;
         ClientTrim.Content = client == null ? "Trim RAM" : TrimCaption(client);
-        var points = history.Select(s=>(s.Time, Bytes:s.Rows.FirstOrDefault(r=>r.Key == selected)?.Bytes)).ToArray();
-        var peak = points.Max(p=>p.Bytes);
-        double ceiling = Math.Max(128,Math.Ceiling(peak.GetValueOrDefault()/(128d*1048576))*128)*1048576;
-        ClientGraph.Samples = points.Select(p=>(p.Time,p.Bytes*100d/ceiling)).ToArray();
-        ClientGraph.Threshold = automation != null && Trims.Threshold <= ceiling ? Trims.Threshold*100d/ceiling : null;
-        TriggerLegend.Text = ClientGraph.Threshold.HasValue ? $"– –   Trigger  {thresholdMB:N0} MB" : "";
-        ClientGraph.InvalidateVisual();
-        GraphMessage.Visibility = peak.HasValue ? Visibility.Collapsed : Visibility.Visible;
-        GraphMessage.Text = client == null ? "Open Roblox Player to start tracking RAM." : "RAM reading unavailable";
-        ClientPeak.Text = peak.HasValue ? "Peak  " + MB(peak.Value) : "";
-        ClientAverage.Text = peak.HasValue ? "Average  " + MB((long)points.Average(p=>p.Bytes)!.Value) : "";
+        DrawMetric(latest,client);
         TrimCount.Text = state is { Count: > 0 } ? $"·  {state.Count} total" : "";
         Immediate.Text = "No trims yet";
         Reduction.Text = "";
@@ -226,30 +217,36 @@ public partial class ResourcePage : UserControl
         }
         else
         {
-            Reduction.Foreground = (Brush)FindResource("accent");
+            Reduction.ClearValue(ForegroundProperty);
             Reduction.ToolTip = null;
         }
         bool paused = state?.AutoPaused == true;
         if (automation != null)
         {
             int wait = state?.AutoSecondsLeft(latest.Time,Trims.Cooldown) ?? 0;
-            AutoStatus.Text = paused ? "Paused" : wait>0 ? $"Wait  {wait} s" : "On";
+            AutoStatus.Text = state?.Excluded==true ? "Excluded" : paused ? "Paused" : client?.Foreground==true ? "Active" : wait>0 ? $"Wait  {wait} s" : "On";
             AutoHelp.Text = state switch {
+                { Excluded:true } => "Excluded for this session. Change this in Manage.",
+                _ when client?.Foreground==true => "Active window protected from Auto Trim.",
+                _ when Trims.PressurePercent>0 && !(latest.MemoryPercent>=Trims.PressurePercent) => $"Waiting for system RAM usage ≥ {Trims.PressurePercent}%.",
                 { Failure: not null } => "Trim failed. Toggle Auto Trim to retry.",
                 { QuickReturns: >= 2 } => "RAM returned quickly twice. Toggle Auto Trim to resume.",
                 { QuickReturns: 1 } => "RAM returned quickly. Auto cooldown doubled.",
                 { } s when s.ReadyAt>latest.Time => "Waiting for Player memory to settle.",
-                _ => "All clients · Switch off to edit settings."
+                _ => "Background · Switch off to edit settings."
             };
         }
         else AutoStatus.Text = "Off";
-        AutoStatus.Foreground = automation != null && paused ? Brushes.LightSalmon :
-            (Brush)FindResource(automation == null ? "muted" : "accent");
+        if (automation!=null && paused) AutoStatus.Foreground=Brushes.LightSalmon;
+        else AutoStatus.SetResourceReference(ForegroundProperty,automation==null ? "muted" : "accent");
     }
 
     internal void Connect(OverlayPage source, string? folder)
     {
         overlay = source;
+        source.StopWindowAlerts=DisableAlerts;
+        source.Hook.PasswordChanged+=(_,_)=>DisableAlerts();
+        source.UseDiscord.Unchecked+=(_,_)=>DisableAlerts();
         if (folder == null) return;
         settings = Path.Combine(folder,"resources.txt");
         try
@@ -257,12 +254,19 @@ public partial class ResourcePage : UserControl
             if (!File.Exists(settings)) return;
             var options = File.ReadAllLines(settings);
             if (options.Length < 2) return;
+            ShowEarnings=options.Length>=8 && options[7]=="on";
             Eco.IsChecked = options[0] == "on";
             if (ParseLimit(options[1],out var value) && value > 0) Budget.Text = options[1];
-            if (options.Length == 5)
+            if (options.Length >= 5)
             {
                 TriggerMB.Text = options[2];
                 Interval.Text = options[3];
+                if (options.Length>=7)
+                {
+                    if (int.TryParse(options[5],out int p) && p is >=0 and <=3) profile=p;
+                    if (int.TryParse(options[6],out int gate) && gate is 70 or 80 or 90) Trims.PressurePercent=gate;
+                }
+                UpdateProfile();
                 Auto.IsChecked = Auto.IsEnabled && options[4] == "on";
             }
         }
@@ -271,21 +275,26 @@ public partial class ResourcePage : UserControl
     internal void Save()
     {
         closed = true;
+        mini?.Close();
+        DisableAlerts();
+        StopGpu();
         automation?.Cancel();
         automation?.Dispose();
         if (settings == null) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
-            File.WriteAllLines(settings,[Eco.IsChecked == true ? "on" : "off",limit.ToString(CultureInfo.InvariantCulture),
+            File.WriteAllLines(settings+".new",[Eco.IsChecked == true ? "on" : "off",limit.ToString(CultureInfo.InvariantCulture),
                 thresholdMB.ToString(CultureInfo.InvariantCulture),Trims.Cooldown.ToString(CultureInfo.InvariantCulture),
-                Auto.IsChecked == true ? "on" : "off"]);
+                Auto.IsChecked == true ? "on" : "off",profile.ToString(),Trims.PressurePercent.ToString(),ShowEarnings ? "on" : "off"]);
+            File.Move(settings+".new",settings,true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
     void EcoChanged(object sender,RoutedEventArgs e)
     {
         overlay?.SetEco(Eco.IsChecked == true);
+        UpdateProfile();
         RefreshView();
     }
     static bool ParseLimit(string text,out int value)
@@ -301,21 +310,31 @@ public partial class ResourcePage : UserControl
         Budget.Foreground = valid ? Brushes.White : Brushes.LightSalmon;
         RefreshView();
     }
+    internal Action<ResourceSample>? ReportTick;
+    internal bool CanIdle=>mini==null && automation==null && alerts==null && !trimming && limit==0;
     internal void Sample()
     {
-        if (!closed && overlay != null) Add(sampler.Read(overlay.Clients));
+        if (!closed && overlay != null) Add(IncludeGpu(sampler.Read(overlay.Clients)));
     }
     internal void Add(ResourceSample sample)
     {
+        if (overlay != null)
+            foreach (var client in overlay.Clients)
+                if (sample.Rows.FirstOrDefault(r=>r.Player && r.Pid==client.Window.Pid)?.Bytes is long bytes)
+                    client.Stats.PeakBytes = Math.Max(client.Stats.PeakBytes,bytes);
+        if (overlay!=null) mini?.Update(sample,overlay.Clients);
+        Adapt(sample);
         var next = Trims.Observe(sample);
+        Track(sample);
         history.Enqueue(sample);
-        while (history.Count > 64 || sample.Time-history.Peek().Time > 60000) history.Dequeue();
+        ReportTick?.Invoke(sample);
+        while (history.Count > 460 || sample.Time-history.Peek().Time > 900000) history.Dequeue();
         RefreshView();
         if (!closed && next != null && automation != null) RequestTrim(next,true);
     }
-    static string Percent(double? value) => value.HasValue ? $"{value:0.#}%" : "—";
+    internal static string Percent(double? value) => value.HasValue ? $"{value:0.#}%" : "—";
     static string GB(long bytes) => $"{bytes / 1073741824d:0.0} GB";
-    static string MB(long bytes) => $"{bytes / 1048576d:N0} MB";
+    internal static string MB(long bytes) => $"{bytes / 1048576d:N0} MB";
     bool Above(ProcessReading row) => limit > 0 && row.Pid != Environment.ProcessId && row.Bytes >= (long)limit*1048576;
     internal void RefreshView()
     {
@@ -324,33 +343,55 @@ public partial class ResourcePage : UserControl
         var hot = latest.Rows.FirstOrDefault(Above);
         Warning = hot != null;
         AlertChanged?.Invoke(Warning);
-        if (Visibility != Visibility.Visible) return;
+        if (Visibility != Visibility.Visible || Window.GetWindow(this)?.WindowState==WindowState.Minimized) return;
         bool details = RamPanel.Visibility == Visibility.Visible;
         bool paused = automation != null && latest.Rows.Any(r=>Trims.Get(r)?.AutoPaused == true);
-        HistoryButton.Content = details ? "‹  Overview" : automation == null ? "RAM history  ›" :
-            paused ? "RAM history  ·  Check Auto  ›" : "RAM history  ·  Auto on  ›";
+        HistoryButton.Content = automation==null ? "Clients" : paused ? "Clients · !" : "Clients · Auto";
         if (details) DrawClient(latest);
-        else RefreshOverview(latest);
+        else if (ManagePanel.Visibility==Visibility.Visible) ShowPolicy(latest);
+        else if (SystemGraphs.Visibility==Visibility.Visible) RefreshOverview(latest);
+        NoEvents.Visibility=Events.Count==0 ? Visibility.Visible : Visibility.Collapsed;
+        Detail.ToolTip=null;
         Detail.Foreground = !valid || Warning ? Brushes.LightSalmon : (Brush)FindResource("muted");
         Detail.Text = trimming ? "Requesting memory trim…" : Environment.TickCount64 < resultUntil ? result :
             !valid ? "Use a positive whole number or clear the field." :
             hot != null ? $"{hot.Name} reached the alert threshold  ·  {MB(hot.Bytes!.Value)}" :
-            details ? "RAM alerts are separate from Auto Trim." :
-            paused ? "Auto Trim paused for a client. Check RAM history." :
-            Eco.IsChecked == true ? $"Eco on  ·  {overlay?.Clients.Sum(c=>c.Skipped) ?? 0:N0} scans skipped  ·  {(overlay?.Clients.Sum(c=>c.SavedBytes) ?? 0)/1048576d:0.0} MB less buffer space" :
+            ManagePanel.Visibility==Visibility.Visible ? "Enable Auto Trim separately under Clients. Trim may cause stutters." :
+            EventPanel.Visibility==Visibility.Visible ? $"Last {Events.Count} events  ·  Export covers {minutes} min of resource samples." :
+            details ? "Click the metric to cycle through six charts." :
+            paused ? "Auto Trim paused for a client. Check Clients." :
+            latest.Rows.Any(r=>r.Player) ? PlayerTotals(latest) :
+            Eco.IsChecked == true ? "Eco on · Waiting for a Player window." :
             limit > 0 ? $"Alert set at {limit:N0} MB per Player process." : "Select a Player RAM value to see its history.";
+    }
+
+    string PlayerTotals(ResourceSample latest)
+    {
+        var rows=latest.Rows.Where(r=>r.Player).ToArray();
+        string cpu=Percent(rows.All(r=>r.Cpu!=null) ? rows.Sum(r=>r.Cpu) : null);
+        string ram=rows.All(r=>r.Bytes!=null) ? MB(rows.Sum(r=>r.Bytes!.Value)) : "—";
+        Detail.ToolTip="Sum of Player working sets. Shared pages may count more than once. "+
+            $"Eco saved an estimated {(overlay?.Clients.Sum(c=>c.SavedBytes) ?? 0)/1048576d:0.0} MB of pixel buffers.";
+        return $"Players  ·  CPU {cpu}  ·  RAM {ram}"+
+            (Eco.IsChecked==true ? $"  ·  {overlay?.Clients.Sum(c=>c.Skipped) ?? 0:N0} Eco skips" : "");
     }
 
     void RefreshOverview(ResourceSample latest)
     {
+        var range=Range(latest.Time).ToArray();
+        GpuValue.Text=Percent(latest.Gpu?.Busy);
+        GpuHint.Text=latest.Gpu?.Busy==null ? gpuStarted ? "Counter unavailable" : "Sampling…" : "";
+        GpuMemory.Text="VRAM "+(latest.Gpu?.Dedicated is long d ? GB(d) : "—")+"  ·  Shared "+(latest.Gpu?.Shared is long g ? GB(g) : "—");
+        GpuGraph.Samples=range.Select(s=>(s.Time,s.Gpu?.Busy)).ToArray();
+        GpuGraph.InvalidateVisual();
         CpuValue.Text = Percent(latest.Cpu);
-        CpuAverage.Text = "Average  " + Percent(history.Average(s=>s.Cpu));
-        CpuPeak.Text = "Peak  " + Percent(history.Max(s=>s.Cpu));
+        CpuAverage.Text = "Average  " + Percent(range.Average(s=>s.Cpu));
+        CpuPeak.Text = "Peak  " + Percent(range.Max(s=>s.Cpu));
         RamValue.Text = Percent(latest.MemoryPercent);
         RamUsed.Text = latest.Physical == 0 ? "Unavailable" : $"{GB(latest.Used)} of {GB(latest.Physical)}";
         RamFree.Text = latest.Physical == 0 ? "" : $"{GB(latest.Physical-latest.Used)} free";
-        CpuGraph.Samples = history.Select(s=>(s.Time,s.Cpu)).ToArray();
-        RamGraph.Samples = history.Select(s=>(s.Time,s.MemoryPercent)).ToArray();
+        CpuGraph.Samples = range.Select(s=>(s.Time,s.Cpu)).ToArray();
+        RamGraph.Samples = range.Select(s=>(s.Time,s.MemoryPercent)).ToArray();
         CpuGraph.InvalidateVisual();
         RamGraph.InvalidateVisual();
         Processes.ItemsSource = latest.Rows.Select(r=>new {
@@ -358,6 +399,7 @@ public partial class ResourcePage : UserControl
             HasChart = r.Player, CanTrim = !trimming && r.Player && Remaining(r) == 0,
             TrimLabel = TrimCaption(r),
             r.Name, Pid = $"PID {r.Pid}", r.Activity, Cpu = Percent(r.Cpu),
+            Gpu=Percent(r.Gpu?.Busy),Vram=r.Gpu?.Dedicated is long v ? MB(v) : "—",
             Ram = r.Bytes is long bytes ? MB(bytes) : "—",
             RamColor = Above(r) ? "#FFB294" : "#F6F7F9",
             Color = Above(r) ? "#FFB294" : r.Activity switch {

@@ -11,8 +11,11 @@ internal sealed class TextWatch
     bool notified;
     int misses;
 
-    public TextWatch(string phrase)
+    readonly long cooldownMs;
+    long nextAlert;
+    public TextWatch(string phrase,int cooldownSeconds=0)
     {
+        cooldownMs=1000L*cooldownSeconds;
         Phrase = Normalize(phrase);
         if (Phrase.Length is 0 or > 256) throw new ArgumentException("Enter a phrase of up to 256 characters.");
     }
@@ -23,11 +26,13 @@ internal sealed class TextWatch
         Normalize(text).Contains(Phrase, StringComparison.OrdinalIgnoreCase);
 
     // Report brief matches immediately. One missed reading can be OCR noise.
-    public bool ShouldAlert(string text)
+    public bool ShouldAlert(string text,long? now=null)
     {
         if (Matches(text))
         {
             misses = 0;
+            // An appearance inside the cooldown stays suppressed until it disappears.
+            if ((now ?? Environment.TickCount64)<nextAlert) notified=true;
             return !notified;
         }
         if (notified && ++misses >= 2) notified = false;
@@ -35,7 +40,12 @@ internal sealed class TextWatch
     }
 
     public void Pause() => misses = 0;
-    public void Delivered() => notified = true;
+    public void Delivered(long? now=null)
+    {
+        notified=true;
+        nextAlert=(now ?? Environment.TickCount64)+cooldownMs;
+    }
+    public void Retry() { notified=false; nextAlert=0; }
 }
 
 internal sealed class DiscordPing
@@ -69,7 +79,7 @@ internal sealed class Discord(HttpClient client)
     long nextSend;
 
     // One in-flight post for the shared hook. Clients keep their own OCR history.
-    internal async Task<bool> SendForClient(DiscordTarget target, string content, Func<bool> canSend, CancellationToken token)
+    internal async Task<bool> SendForClient(DiscordTarget target, string content, Func<bool> canSend, CancellationToken token, byte[]? image=null,string fileName="match.jpg")
     {
         await sender.WaitAsync(token);
         try
@@ -78,7 +88,7 @@ internal sealed class Discord(HttpClient client)
             if (delay > 0) await Task.Delay(TimeSpan.FromMilliseconds(delay), token);
             token.ThrowIfCancellationRequested();
             if (!canSend()) return false;
-            var wait = await Send(target, content, token);
+            var wait = await Send(target, content, token, image,fileName);
             nextSend = Environment.TickCount64 + (long)Math.Max(500, wait.TotalMilliseconds);
             return wait == TimeSpan.Zero;
         }
@@ -94,7 +104,7 @@ internal sealed class Discord(HttpClient client)
         return match.Success ? new Uri($"https://discord.com/api/webhooks/{match.Groups[1].Value}/{match.Groups[2].Value}?wait=true") : null;
     }
 
-    public async Task<TimeSpan> Send(DiscordTarget target, string text, CancellationToken token)
+    public async Task<TimeSpan> Send(DiscordTarget target, string text, CancellationToken token, byte[]? image=null,string fileName="match.jpg")
     {
         // Never allow the watched phrase itself to select additional recipients.
         var ping = target.Ping;
@@ -109,7 +119,17 @@ internal sealed class Discord(HttpClient client)
             },
             flags = 4
         };
-        using var response = await client.PostAsJsonAsync(target.Hook, body, token);
+        using HttpContent payload = image==null ? JsonContent.Create(body) : WithScreenshot();
+        MultipartFormDataContent WithScreenshot()
+        {
+            var form=new MultipartFormDataContent();
+            form.Add(JsonContent.Create(body),"payload_json");
+            var photo=new ByteArrayContent(image);
+            photo.Headers.ContentType=new("image/jpeg");
+            form.Add(photo,"files[0]",fileName);
+            return form;
+        }
+        using var response = await client.PostAsync(target.Hook, payload, token);
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5);

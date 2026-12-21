@@ -7,7 +7,9 @@ namespace RobloxTools;
 // WebView2 profile, never a browsing window or the desktop account fallback.
 internal sealed class ProfilePlay(CoreWebView2Environment environment, Profile profile, ulong placeId)
 {
-    internal enum Outcome { Started, WrongAccount, NoGame, PageUnavailable, NoPlayAction, DesktopLink, PlayerUnavailable }
+    internal enum Outcome { Started, WrongAccount, NoGame, PageUnavailable, NoPlayAction, DesktopLink, PlayerUnavailable, TimedOut, VerificationFailed }
+    internal uint PlayerError { get; private set; }
+    internal int HttpStatus { get; private set; }
 #if DEBUG
     internal Action<CoreWebView2>? ConfigurePage;
     internal Action<CoreWebView2>? ConfigureIdentity;
@@ -29,7 +31,9 @@ internal sealed class ProfilePlay(CoreWebView2Environment environment, Profile p
 #if DEBUG
         session.ConfigureTest = ConfigureIdentity;
 #endif
-        if (!await session.Matches(profile,token)) return Outcome.WrongAccount;
+        var matches = await session.CheckSignIn(profile,token);
+        if (matches == null) return Outcome.VerificationFailed;
+        if (!matches.Value) return Outcome.WrongAccount;
         token.ThrowIfCancellationRequested();
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.ProfileName = RobloxSession.ProfileName(profile.Id);
@@ -80,9 +84,10 @@ internal sealed class ProfilePlay(CoreWebView2Environment environment, Profile p
                 try
                 {
                     await Task.Yield();
-                    if (!await session.Matches(profile,ct))
+                    var verified = await session.CheckSignIn(profile,ct);
+                    if (verified != true)
                     {
-                        finished.TrySetResult(Outcome.WrongAccount);
+                        finished.TrySetResult(verified == false ? Outcome.WrongAccount : Outcome.VerificationFailed);
                         return;
                     }
                     ct.ThrowIfCancellationRequested();
@@ -94,8 +99,8 @@ internal sealed class ProfilePlay(CoreWebView2Environment environment, Profile p
                         return;
                     }
 #endif
-                    var result = await PlayerLauncher.StartGame(e.Uri,ct);
-                    finished.TrySetResult(result == 0 ? Outcome.Started : Outcome.PlayerUnavailable);
+                    PlayerError = await PlayerLauncher.StartGame(e.Uri,ct);
+                    finished.TrySetResult(PlayerError == 0 ? Outcome.Started : Outcome.PlayerUnavailable);
                 }
                 catch (Exception) { finished.TrySetResult(Outcome.PageUnavailable); }
                 finally
@@ -125,8 +130,11 @@ internal sealed class ProfilePlay(CoreWebView2Environment environment, Profile p
             };
             view.NavigationCompleted += (_,e) =>
             {
-                if (!handling && !requested && (!e.IsSuccess || e.HttpStatusCode >= 400))
+                if (!handling && !requested && !finished.Task.IsCompleted && (!e.IsSuccess || e.HttpStatusCode >= 400))
+                {
+                    HttpStatus = e.HttpStatusCode;
                     finished.TrySetResult(Outcome.PageUnavailable);
+                }
             };
 #if DEBUG
             ConfigurePage?.Invoke(view);
@@ -134,7 +142,7 @@ internal sealed class ProfilePlay(CoreWebView2Environment environment, Profile p
             view.Navigate($"https://www.roblox.com/games/{placeId}");
             return await finished.Task.WaitAsync(TimeSpan.FromSeconds(25),token);
         }
-        catch (TimeoutException) { return Outcome.NoPlayAction; }
+        catch (TimeoutException) { return Outcome.TimedOut; }
         finally
         {
             lifetime.Cancel();
