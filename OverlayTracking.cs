@@ -193,7 +193,7 @@ public partial class OverlayPage
             "Discord · send screenshots" : "Discord webhook";
         AlertsNote.Text=enabled && UploadImages.IsChecked==true ?
             "Discord will receive the entire matching text region. Exclude chat, codes and private details." :
-            "Save crops keeps images in RAM. Send crops shares them with Discord. Stop monitoring to edit.";
+            "Leave the webhook blank for local monitoring. Stop monitoring to edit delivery settings.";
     }
 
     internal void Record(MatchEntry entry)

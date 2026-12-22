@@ -1,26 +1,46 @@
-<UserControl x:Class="RobloxTools.SessionPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#F6F7F9">
+<UserControl x:Class="RobloxTools.SessionPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="clr-namespace:RobloxTools" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#F6F7F9">
  <UserControl.Resources><ResourceDictionary Source="Theme.xaml"/></UserControl.Resources>
  <Grid>
- <Grid x:Name="Summary">
+ <local:SectionLayout x:Name="Summary">
+  <UniformGrid>
+   <Button Content="Quick actions" Click="OpenActions" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE945;"/>
+   <Button x:Name="ReportsButton" Content="Reports" Click="OpenReports" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE9D9;"/>
+   <Button x:Name="SetupButton" Click="OpenSetup" Content="Check setup" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE73E;"/>
+   <Button Click="OpenNews" Content="What's new" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE789;"/>
+  </UniformGrid>
+ <Grid>
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
   <DockPanel>
    <Button DockPanel.Dock="Right" Style="{StaticResource ghost}" Height="28" Content="Reset stats" Click="ResetStats"/>
-   <Button DockPanel.Dock="Right" Content="Quick actions" Click="OpenActions" Height="28" FontSize="12" Margin="6,0"/>
-   <Button DockPanel.Dock="Right" x:Name="ReportsButton" Content="Reports" Click="OpenReports" Height="28" FontSize="12"/>
-   <TextBlock Text="Session" Style="{StaticResource h1}" Margin="0,0,14,0"/>
+   <TextBlock Text="Session overview" Style="{StaticResource h1}" Margin="0,0,14,0"/>
    <TextBlock x:Name="Duration" Style="{StaticResource sub}" VerticalAlignment="Center"/>
   </DockPanel>
   <UniformGrid Grid.Row="1" Columns="3" Margin="0,9,0,10">
    <Border Style="{StaticResource tile}" Padding="14,9" Margin="0,0,6,0">
-    <StackPanel><TextBlock Text="Open windows" Style="{StaticResource sub}"/><TextBlock x:Name="Players" Style="{StaticResource h1}" Margin="0,2,0,0"/></StackPanel>
+    <DockPanel>
+     <Border DockPanel.Dock="Right" Background="{DynamicResource selection}" Width="32" Height="32" CornerRadius="10" VerticalAlignment="Center">
+      <TextBlock Style="{StaticResource glyph}" Margin="0" HorizontalAlignment="Center" FontSize="15" Foreground="{DynamicResource accent}" Text="&#xE8A7;"/>
+     </Border>
+     <StackPanel><TextBlock Text="Open windows" Style="{StaticResource sub}"/><TextBlock x:Name="Players" Style="{StaticResource h1}" Margin="0,2,0,0"/></StackPanel>
+    </DockPanel>
    </Border>
    <Border Style="{StaticResource tile}" Padding="14,9" Margin="3,0">
-    <StackPanel><TextBlock Text="OCR scans" Style="{StaticResource sub}"/><TextBlock x:Name="Scans" Style="{StaticResource h1}" Foreground="#BCC2FF" Margin="0,2,0,0"/></StackPanel>
+    <DockPanel>
+     <Border DockPanel.Dock="Right" Background="{DynamicResource selection}" Width="32" Height="32" CornerRadius="10" VerticalAlignment="Center">
+      <TextBlock Style="{StaticResource glyph}" Margin="0" HorizontalAlignment="Center" FontSize="15" Foreground="{DynamicResource accent}" Text="&#xE8FE;"/>
+     </Border>
+     <StackPanel><TextBlock Text="Text scans" Style="{StaticResource sub}"/><TextBlock x:Name="Scans" Style="{StaticResource h1}" Foreground="#BCC2FF" Margin="0,2,0,0"/></StackPanel>
+    </DockPanel>
    </Border>
    <Border Style="{StaticResource tile}" Padding="14,9" Margin="6,0,0,0">
-    <StackPanel><TextBlock Text="Matches" Style="{StaticResource sub}"/><TextBlock x:Name="Alerts" Style="{StaticResource h1}" Foreground="{DynamicResource accent}" Margin="0,2,0,0"/></StackPanel>
+    <DockPanel>
+     <Border DockPanel.Dock="Right" Background="{DynamicResource selection}" Width="32" Height="32" CornerRadius="10" VerticalAlignment="Center">
+      <TextBlock Style="{StaticResource glyph}" Margin="0" HorizontalAlignment="Center" FontSize="15" Foreground="{DynamicResource accent}" Text="&#xE73E;"/>
+     </Border>
+     <StackPanel><TextBlock Text="Matches" Style="{StaticResource sub}"/><TextBlock x:Name="Alerts" Style="{StaticResource h1}" Foreground="{DynamicResource accent}" Margin="0,2,0,0"/></StackPanel>
+    </DockPanel>
    </Border>
   </UniformGrid>
   <Border Style="{StaticResource tile}" Grid.Row="2" Padding="12,7">
@@ -69,12 +89,11 @@
    </DockPanel>
   </Border>
   <DockPanel Grid.Row="4" Margin="0,12,0,0">
-   <Button DockPanel.Dock="Right" x:Name="SetupButton" Click="OpenSetup" Content="Check setup" Height="30" FontSize="12"/>
-   <Button DockPanel.Dock="Right" Click="OpenNews" Content="What's new" Margin="6,0" Height="30" FontSize="12"/>
    <CheckBox Style="{StaticResource switch}" DockPanel.Dock="Right" x:Name="Quiet" IsChecked="True" Foreground="{StaticResource ink}" VerticalContentAlignment="Center" VerticalAlignment="Center" Click="ToggleQuiet" Content="Quiet mode" Margin="10,0" ToolTip="Sample every 10 seconds when idle in the tray. Monitoring, alerts and Mini Monitor keep their usual speed."/>
    <TextBlock x:Name="VersionNote" VerticalAlignment="Center" Style="{StaticResource sub}" FontSize="12" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
  </Grid>
+ </local:SectionLayout>
  <DockPanel x:Name="SetupPanel" Visibility="Collapsed">
   <DockPanel DockPanel.Dock="Top" Height="32" Margin="0,0,0,10">
    <Button DockPanel.Dock="Right" Style="{StaticResource primary}" Click="BackToSession" Content="Done"/>

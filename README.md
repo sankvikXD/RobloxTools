@@ -14,13 +14,13 @@ Independent project. RobloxTools is built by the community and has no affiliatio
 
 Open **Releases** on the repository page and choose a download under **Assets**. Both builds include the .NET 8 Desktop Runtime for Windows x64.
 
-- **Installer** — Run `RobloxTools-1.3.0-win-x64.msi`. Choose **Next**, accept `%LOCALAPPDATA%\RobloxTools.App` or select **Change** to pick a dedicated writable folder outside the RobloxTools data directory. Choose **Next → Install → Finish**. We save the chosen location for updates and create desktop and Start menu shortcuts. Close RobloxTools before updating.
+- **Installer** — Run `RobloxTools-1.3.1-win-x64.msi`. Choose **Next**, accept `%LOCALAPPDATA%\RobloxTools.App` or select **Change** to pick a dedicated writable folder outside the RobloxTools data directory. Choose **Next → Install → Finish**. We save the chosen location for updates and create desktop and Start menu shortcuts. Close RobloxTools before updating.
 - **Uninstall** — Exit the launcher, including the tray icon. Windows Settings → Apps keeps your local data. To erase it, reopen the same installed version's MSI, choose **Remove**, check **Also permanently delete local RobloxTools data**, then confirm removal and the separate data warning. This clears local profiles, WebView2 sign-ins, webhook, settings, presets, workspaces and cached updates under `%LOCALAPPDATA%\RobloxTools`, including data shared with portable copies. Deletion cannot be undone. Exported backups and manually created Quick Launch shortcuts remain.
-- **Portable ZIP** — Extract `RobloxTools-1.3.0-win-x64.zip` to a new folder. Open `RobloxTools.exe` in the extracted `RobloxTools` folder. Keep the supporting files alongside it. Both versions use the same local profiles.
+- **Portable ZIP** — Extract `RobloxTools-1.3.1-win-x64.zip` to a new folder. Open `RobloxTools.exe` in the extracted `RobloxTools` folder. Keep the supporting files alongside it. Both versions use the same local profiles.
 
 You'll need Windows 10 version 2004 or later (x64) and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Install Roblox Player to launch games. The overlay also needs a Windows OCR language pack for the language you want to read.
 
-The v1.3.0 installer and app are unsigned. To check a download, run `Get-FileHash .\RobloxTools-1.3.0-win-x64.msi -Algorithm SHA256` in PowerShell and compare the result with `SHA256SUMS.txt` from the same release.
+The v1.3.1 installer and app are unsigned. To check a download, run `Get-FileHash .\RobloxTools-1.3.1-win-x64.msi -Algorithm SHA256` in PowerShell and compare the result with `SHA256SUMS.txt` from the same release.
 
 ### If setup closes or fails
 
@@ -29,7 +29,7 @@ The v1.3.0 installer and app are unsigned. To check a download, run `Get-FileHas
 3. To record a retry, open Command Prompt in the folder containing the MSI and run the command below. Share only the error code when reporting a problem. Logs may contain your Windows username and private paths.
 
 ```cmd
-msiexec.exe /i "RobloxTools-1.3.0-win-x64.msi" /L*V "%TEMP%\RobloxTools-setup.log"
+msiexec.exe /i "RobloxTools-1.3.1-win-x64.msi" /L*V "%TEMP%\RobloxTools-setup.log"
 ```
 
 ## Appearance
@@ -123,7 +123,7 @@ Open the linked profile whenever you switch accounts. If you switch accounts on 
 2. Click **Attach** and drag a box around the text on the snapshot. **Esc** cancels selection. Exclude private chat, passwords and verification codes.
 3. Check the preview and choose an OCR language for that client. Repeat for each window. Attaching alone sends nothing.
 4. Enter a word or phrase in **Watch text** (up to 256 characters). The preview shows **Match found** when the phrase appears anywhere in the recognized text. The match ignores capitalization, extra spaces and line breaks.
-5. For local alerts, leave the webhook blank or turn off **Use webhook** under **Alerts**. For Discord alerts, paste one URL into **Discord webhook**. Leave **Discord ping** blank for messages without mentions. To mention one user, enter a numeric Discord user ID such as `123456789012345678`. For one role, enter `role:123456789012345678`. You can also paste `<@123456789012345678>` or `<@&123456789012345678>`. Check the **User** or **Role** label before starting. The app checks the format only. Discord permissions and notification settings affect delivery.
+5. For local alerts, leave the webhook blank or turn off **Use webhook** under **Overlay → Discord**. For Discord alerts, paste one URL into **Discord webhook**. Leave **Discord ping** blank for messages without mentions. To mention one user, enter a numeric Discord user ID such as `123456789012345678`. For one role, enter `role:123456789012345678`. You can also paste `<@123456789012345678>` or `<@&123456789012345678>`. Check the **User** or **Role** label before starting. The app checks the format only. Discord permissions and notification settings affect delivery.
 6. Click **Start all** for attached clients or **Start client** for one. All clients share one webhook and the same set of rules. Each window tracks each phrase independently. Clients attached during a run wait for you to start them.
 7. Use **Stop client** to stop one client, or **Detach** to remove its selection. **Stop all** and **F8** stop all clients and keep their selections. If F8 is busy, use the button. Stop all clients before changing the phrase, webhook or ping.
 
@@ -137,7 +137,7 @@ The overlay reuses its OCR buffer and requests a GPU copy of just the selected a
 
 ![Two selected regions with a number and a graph of sample readings](docs/regions.png)
 
-1. Select a client in **Overlay → Regions**. Choose **+ Text** for phrase alerts or **+ Number** for a local counter. You can start here with a detached client. The regular **Attach** button creates a text region.
+1. Select a window in **Overlay**. For a new window, choose **Track a number** to draw the first counter directly. For additional areas, open **Regions**. Choose **+ Text** for phrase alerts or **+ Number** for a local counter. You can start here with a detached client. The regular **Attach** button creates a text region.
 2. Draw a tight box around each value. For example, select only the Honey total and exclude the adjacent per-second rate. You can mix text and numbers in up to four regions per client. **Change area** redraws the selected region. **Remove** deletes just that region.
 3. Choose **Done** and **Start client**. Open **Regions** again to switch between previews. We use one capture session per active window and compare each crop independently in Eco mode.
 4. For a number, we show the current reading, net change since the first valid reading, estimated change per minute and per hour, and a graph of the last 120 valid samples. Rates use elapsed monitoring time and exclude minimized time. Spending or a counter reset can make the net change negative. **Reset** starts a fresh baseline on the next valid reading. Restarting monitoring resets the counters for that client.
@@ -163,7 +163,7 @@ Choose **Done** and start the client. We log number alerts in **Alerts**. Enable
 
 ![Local alert with an example crop](docs/alerts.png)
 
-Open **Overlay → Alerts**. Stop monitoring before changing delivery options.
+Open **Overlay → Alerts** for local history and desktop notifications. Use **Overlay → Discord** for the webhook, mentions and image uploads. Stop monitoring before changing delivery options.
 
 - **Desktop** requests Windows notifications for matching text. Windows notification settings can hide or group them. The local log remains available.
 - **Save crops** keeps a JPEG of the matched text region with the local entry. We keep up to 50 matches and 8 MiB of compressed images in memory. Entries include the local time, client, message, phrase and delivery status. **Clear history** clears the local list. Exiting clears it too.
@@ -210,7 +210,7 @@ Shortcuts start unassigned. You can show or hide the launcher, toggle Mini Monit
 
 ![Example session report with simulated readings](docs/report.jpg)
 
-1. Configure the Discord webhook in **Overlay** and enable **Use webhook** in **Alerts**.
+1. Configure the Discord webhook in **Overlay → Discord** and enable **Use webhook**.
 2. Open **Session → Reports**. **Refresh preview** generates the report locally without posting. **Send test** posts the current report to Discord once with a `[TEST]` label. It leaves the schedule unchanged. Choose an interval from 1 to 1440 minutes.
 3. Choose **Start reports**. The first report goes out after one interval. We skip intervals with no Player windows. Reports run in the tray and start disabled each time you launch RobloxTools.
 
@@ -325,7 +325,7 @@ dotnet tool install wix --version 5.0.2 --tool-path obj/wix
 ./installer/Build.ps1 -Wix .\obj\wix\wix.exe
 ```
 
-The first run downloads the WiX UI extension from NuGet. The script publishes a self-contained x64 build, checks the MSI payload and shortcuts, and writes the installer, portable ZIP and SHA-256 checksums under `Releases/v1.3.0/02-Release`.
+The first run downloads the WiX UI extension from NuGet. The script publishes a self-contained x64 build, checks the MSI payload and shortcuts, and writes the installer, portable ZIP and SHA-256 checksums under `Releases/v1.3.1/02-Release`.
 
 ## Verify locally
 

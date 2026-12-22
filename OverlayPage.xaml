@@ -1,61 +1,39 @@
-<UserControl x:Class="RobloxTools.OverlayPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#F6F7F9">
+<UserControl x:Class="RobloxTools.OverlayPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="clr-namespace:RobloxTools" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#F6F7F9">
  <UserControl.Resources><ResourceDictionary Source="Theme.xaml"/></UserControl.Resources>
  <Grid>
- <Grid x:Name="LivePanel">
-  <Grid.RowDefinitions>
-   <RowDefinition Height="34"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
-  </Grid.RowDefinitions>
-  <DockPanel>
-   <Button x:Name="StartButton" DockPanel.Dock="Right" Style="{StaticResource primary}" Click="StartClick" Content="Start all" MinWidth="94"/>
-   <TextBlock x:Name="KeyTip" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource sub}" Margin="0,0,14,0" Text="F8 stops all"/>
-   <Button x:Name="RulesButton" DockPanel.Dock="Right" Content="Rules &amp; presets" Click="EditRules" Margin="0,0,14,0" FontSize="12"/>
-   <Button x:Name="AlertsButton" DockPanel.Dock="Right" Content="Alerts" Click="OpenAlerts" Margin="0,0,7,0" FontSize="12" ToolTip="Alert history, screenshots and desktop notifications"/>
-   <Button x:Name="RegionsButton" DockPanel.Dock="Right" Content="Regions" Click="OpenRegions" Margin="0,0,7,0" FontSize="12" ToolTip="Text regions, number tracking and earnings"/>
-   <TextBlock x:Name="Count" Style="{StaticResource sub}" VerticalAlignment="Center" Text="0 attached"/>
-  </DockPanel>
-  <Grid Grid.Row="1" Margin="0,6,0,9">
-   <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="0.8*"/><ColumnDefinition Width="12"/>
-    <ColumnDefinition Width="0.65*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="0.55*"/>
-   </Grid.ColumnDefinitions>
-   <StackPanel>
-    <TextBlock x:Name="WatchLabel" Text="Watch text" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,3"/>
+ <local:SectionLayout x:Name="LivePanel">
+  <UniformGrid>
+   <Button x:Name="RegionsButton" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE7A8;" Content="Regions" Click="OpenRegions" ToolTip="Select a Roblox window to manage its tracking areas"/>
+   <Button x:Name="RulesButton" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE713;" Content="Rules &amp; presets" Click="EditRules"/>
+   <Button x:Name="AlertsButton" Style="{StaticResource sectionLink}" TextSearch.Text="&#xEA8F;" Content="Alerts" Click="OpenAlerts" ToolTip="History and desktop notifications"/>
+   <Button Style="{StaticResource sectionLink}" TextSearch.Text="&#xE8BD;" Content="Discord" Click="OpenDiscord"/>
+  </UniformGrid>
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <DockPanel Margin="0,0,0,10">
+    <Button x:Name="StartButton" DockPanel.Dock="Right" Style="{StaticResource primary}" Click="StartClick" Content="Start all" MinWidth="94"/>
+    <TextBlock x:Name="KeyTip" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource sub}" Margin="12,0" Text="F8 stops all"/>
+    <TextBlock Style="{StaticResource h1}" Text="Live monitor" Margin="0,0,12,0"/>
+    <TextBlock x:Name="Count" Style="{StaticResource sub}" VerticalAlignment="Center" Text="0 attached"/>
+   </DockPanel>
+   <Grid Grid.Row="1" x:Name="MonitorContent">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,9">
+     <TextBlock x:Name="WatchLabel" Text="Watch text" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" Margin="0,0,12,0"/>
     <Border Style="{StaticResource field}">
      <Grid>
-      <TextBlock x:Name="WatchHint" Text="Word or phrase" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False"/>
+      <TextBlock x:Name="WatchHint" Text="Phrase to detect in game" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False"/>
       <TextBox x:Name="WatchText" TextChanged="WatchChanged" MaxLength="256" AutomationProperties.Name="Watch text" ToolTip="Match a word or phrase in every attached client. Capitalization is ignored."/>
      </Grid>
     </Border>
-   </StackPanel>
-   <StackPanel Grid.Column="2">
-    <TextBlock x:Name="HookLabel" Text="Discord webhook" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,3"/>
-    <Border Style="{StaticResource field}">
-     <Grid>
-      <TextBlock Text="Optional · leave blank for local" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False" x:Name="Hint"/>
-      <PasswordBox x:Name="Hook" ToolTip="Saved encrypted for this Windows user. Clear the field to forget it." PasswordChanged="HookChanged" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White" AutomationProperties.Name="Shared Discord webhook"/>
-     </Grid>
-    </Border>
-   </StackPanel>
-   <StackPanel Grid.Column="4">
-    <DockPanel Margin="0,0,0,3">
-     <TextBlock x:Name="PingType" DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource muted}" VerticalAlignment="Center" Text="Optional"/>
-     <TextBlock Text="Discord ping" FontWeight="SemiBold" FontSize="12"/>
     </DockPanel>
-    <Border Style="{StaticResource field}">
-     <Grid>
-      <TextBlock x:Name="PingHint" Text="User ID or role:ID" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False"/>
-      <TextBox x:Name="Ping" TextChanged="PingChanged" AutomationProperties.Name="Discord ping" ToolTip="Enter a user ID, role:ID or a Discord mention. Leave blank for no ping."/>
-     </Grid>
-    </Border>
-   </StackPanel>
-  </Grid>
-  <Grid Grid.Row="2">
+  <Grid Grid.Row="1">
    <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
    <Border Style="{StaticResource tile}" Padding="9,7,9,10">
     <DockPanel>
      <DockPanel DockPanel.Dock="Top" Margin="5,0,0,5">
       <Button DockPanel.Dock="Right" Style="{StaticResource icon}" Content="&#xE72C;" Click="RefreshClick" ToolTip="Refresh windows" AutomationProperties.Name="Refresh windows"/>
-      <TextBlock Text="Roblox clients" Style="{StaticResource h2}"/>
+      <TextBlock Text="Roblox windows" Style="{StaticResource h2}"/>
      </DockPanel>
      <Grid>
       <ListBox x:Name="ClientList" Background="Transparent" BorderThickness="0" Foreground="#F5F6F8" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" SelectionChanged="SelectedClient" AutomationProperties.Name="Roblox clients">
@@ -94,15 +72,16 @@
         </DockPanel>
        </DataTemplate></ListBox.ItemTemplate>
       </ListBox>
-      <TextBlock x:Name="NoClients" Text="No Roblox windows found" Style="{StaticResource sub}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,30"/>
      </Grid>
     </DockPanel>
    </Border>
    <Border Style="{StaticResource tile}" Grid.Column="2" Padding="14,9,14,12">
     <Grid>
-     <StackPanel x:Name="Guide" VerticalAlignment="Center" HorizontalAlignment="Center">
-      <TextBlock Text="Attach a client" Style="{StaticResource h2}" HorizontalAlignment="Center"/>
-      <TextBlock Text="Open Roblox Player and select Attach.&#10;Choose the text area for each window." TextAlignment="Center" Style="{StaticResource sub}" Margin="0,8,0,0"/>
+     <StackPanel x:Name="Guide" VerticalAlignment="Center">
+      <TextBlock Style="{StaticResource h2}" Text="What do you want to track?" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+      <Button Click="PickClick" Content="Watch text" ToolTip="Draw a box around a message" Margin="0,0,0,6"/>
+      <Button Click="PickNumber" Content="Track a number" ToolTip="Draw a box around a counter, such as Honey"/>
+      <TextBlock Style="{StaticResource sub}" FontSize="12" TextAlignment="Center" Text="Draw a box around the text or digits in the game." Margin="0,8,0,0"/>
      </StackPanel>
      <Grid x:Name="Inspector" Visibility="Collapsed">
       <Grid.RowDefinitions>
@@ -115,7 +94,7 @@
       </DockPanel>
       <Border Grid.Row="1" Background="{DynamicResource inputSurface}" CornerRadius="6" Margin="0,5,0,0" Padding="5">
        <Grid>
-        <TextBlock x:Name="EmptyRegion" Style="{StaticResource sub}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="No area selected"/>
+        <TextBlock x:Name="EmptyRegion" Style="{StaticResource sub}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="Attach for text  ·  Regions → + Number for counters" TextAlignment="Center" FontSize="12"/>
         <Image Source="{Binding Preview}" Stretch="Uniform"/>
        </Grid>
       </Border>
@@ -139,8 +118,62 @@
     </Grid>
    </Border>
   </Grid>
-  <TextBlock Grid.Row="3" x:Name="Detail" Style="{StaticResource sub}" Margin="1,9,0,0" Text="Choose Regions to track a number or add text areas. Open Alerts for history and notification settings."/>
- </Grid>
+   </Grid>
+   <Border Grid.Row="1" x:Name="NoClients" Style="{StaticResource tile}" Padding="14">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+     <Border Background="{DynamicResource selection}" Width="48" Height="48" CornerRadius="15" HorizontalAlignment="Center">
+      <TextBlock Style="{StaticResource glyph}" FontSize="22" Text="&#xE7F4;" Margin="0" HorizontalAlignment="Center" Foreground="{DynamicResource accent}"/>
+     </Border>
+     <TextBlock Style="{StaticResource h1}" Text="Open a game to start tracking" HorizontalAlignment="Center" Margin="0,10,0,5"/>
+     <TextBlock Style="{StaticResource sub}" TextAlignment="Center" Text="Roblox windows appear here automatically.&#10;Choose a window to watch a phrase or track a counter like Honey."/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+      <Button Click="GoToAccounts" Style="{StaticResource primary}" Content="Open Accounts"/>
+      <Button Click="RefreshClick" Content="Refresh windows" Margin="8,0,0,0"/>
+     </StackPanel>
+    </StackPanel>
+   </Border>
+   <TextBlock Grid.Row="2" x:Name="Detail" Style="{StaticResource sub}" FontSize="12" Margin="1,8,0,0" Text="Use Alerts for desktop notifications or Discord to connect a webhook."/>
+  </Grid>
+ </local:SectionLayout>
+ <DockPanel x:Name="DiscordPanel" Visibility="Collapsed" MaxWidth="720">
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+   <Button DockPanel.Dock="Right" Style="{StaticResource primary}" Click="BackToLive" Content="Done"/>
+   <TextBlock Style="{StaticResource h1}" Text="Discord notifications"/>
+  </DockPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <Border Style="{StaticResource tile}" Padding="18" VerticalAlignment="Top">
+    <StackPanel>
+     <UniformGrid Columns="2" IsEnabled="{Binding IsEnabled,ElementName=DeliverySettings}">
+     <CheckBox Style="{StaticResource switch}" x:Name="UseDiscord" IsChecked="True" Content="Use webhook" Checked="DeliveryChanged" Unchecked="DeliveryChanged" ToolTip="Turn off Discord alerts without erasing a saved URL"/>
+     <CheckBox Style="{StaticResource switch}" x:Name="UploadImages" Checked="DeliveryChanged" Unchecked="DeliveryChanged" Content="Send crops" ToolTip="Upload the matching region as a JPEG to Discord"/>
+     </UniformGrid>
+   <StackPanel Margin="0,10,0,0">
+    <TextBlock x:Name="HookLabel" Text="Discord webhook" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,3"/>
+    <Border Style="{StaticResource field}">
+     <Grid>
+      <TextBlock Text="Optional · leave blank for local" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False" x:Name="Hint"/>
+      <PasswordBox x:Name="Hook" ToolTip="Saved encrypted for this Windows user. Clear the field to forget it." PasswordChanged="HookChanged" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White" AutomationProperties.Name="Shared Discord webhook"/>
+     </Grid>
+    </Border>
+   </StackPanel>
+   <StackPanel Margin="0,10,0,0">
+    <DockPanel Margin="0,0,0,3">
+     <TextBlock x:Name="PingType" DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource muted}" VerticalAlignment="Center" Text="Optional"/>
+     <TextBlock Text="Discord ping" FontWeight="SemiBold" FontSize="12"/>
+    </DockPanel>
+    <Border Style="{StaticResource field}">
+     <Grid>
+      <TextBlock x:Name="PingHint" Text="User ID or role:ID" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#96999F" IsHitTestVisible="False"/>
+      <TextBox x:Name="Ping" TextChanged="PingChanged" AutomationProperties.Name="Discord ping" ToolTip="Enter a user ID, role:ID or a Discord mention. Leave blank for no ping."/>
+     </Grid>
+    </Border>
+   </StackPanel>
+
+     <TextBlock x:Name="AlertsNote" Style="{StaticResource sub}" Margin="0,12,0,0" FontSize="12"/>
+    </StackPanel>
+   </Border>
+  </ScrollViewer>
+ </DockPanel>
  <Grid x:Name="RegionsPanel" Visibility="Collapsed">
   <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <DockPanel>
@@ -238,13 +271,11 @@
   </DockPanel>
   <Border Grid.Row="1" Style="{StaticResource tile}" Padding="12" Margin="0,12,0,10">
    <StackPanel>
-    <UniformGrid Columns="4" x:Name="DeliverySettings">
+    <UniformGrid Columns="2" x:Name="DeliverySettings">
      <CheckBox Style="{StaticResource switch}" x:Name="Desktop" Content="Desktop" ToolTip="Request a Windows notification on a phrase or number alert"/>
      <CheckBox Style="{StaticResource switch}" x:Name="KeepImages" Content="Save crops" ToolTip="Keep matching regions in this session's local history"/>
-     <CheckBox Style="{StaticResource switch}" x:Name="UseDiscord" IsChecked="True" Content="Use webhook" Checked="DeliveryChanged" Unchecked="DeliveryChanged" ToolTip="Turn off Discord alerts without erasing a saved URL"/>
-     <CheckBox Style="{StaticResource switch}" x:Name="UploadImages" Checked="DeliveryChanged" Unchecked="DeliveryChanged" Content="Send crops" ToolTip="Upload the matching region as a JPEG to Discord"/>
     </UniformGrid>
-    <TextBlock x:Name="AlertsNote" Style="{StaticResource sub}" Margin="0,8,0,0" FontSize="12"/>
+    <TextBlock Style="{StaticResource sub}" Margin="0,8,0,0" FontSize="12" Text="Saved images stay in memory for this session. Configure uploads under Discord."/>
    </StackPanel>
   </Border>
   <Grid Grid.Row="2">

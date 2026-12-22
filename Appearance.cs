@@ -9,7 +9,7 @@ internal sealed record Palette(string Name,string Canvas,string Panel,string Fie
 internal sealed record Appearance(Palette Theme,Color Accent)
 {
     internal static readonly Palette[] Themes = [
-        new("Graphite","#202125","#26282D","#1B1C20","#303238","#42454D"),
+        new("Graphite","#14161B","#1D2027","#111318","#2A2F39","#363C48"),
         new("Midnight","#101827","#182339","#0B1221","#243450","#364966"),
         new("Dusk","#211927","#302437","#19121F","#43314C","#574361"),
         new("Pine","#101F1D","#192C28","#0C1716","#253D36","#3C554E"),

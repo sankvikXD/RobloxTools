@@ -138,6 +138,7 @@ public partial class OverlayPage
         RegionText.Clear();
         Matches.SelectedIndex=-1;
         AlertsPanel.Visibility=RegionsPanel.Visibility=Visibility.Collapsed;
+        DiscordPanel.Visibility = Visibility.Collapsed;
         RulesPanel.Visibility = Visibility.Collapsed;
         LivePanel.Visibility = Visibility.Visible;
         UpdatePreviewStorage();

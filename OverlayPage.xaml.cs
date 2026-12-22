@@ -113,8 +113,11 @@ public partial class OverlayPage : UserControl
         ClientList.IsEnabled = !picking;
         var client = Selected;
         Inspector.DataContext = client;
-        Inspector.Visibility = client == null ? Visibility.Collapsed : Visibility.Visible;
-        Guide.Visibility = client == null ? Visibility.Visible : Visibility.Collapsed;
+        Inspector.Visibility = Show(client?.Attached == true);
+        Guide.Visibility = Show(client?.Attached != true);
+        Guide.IsEnabled = client != null && !picking;
+        MonitorContent.Visibility = Show(clients.Count > 0);
+        StartButton.Visibility = KeyTip.Visibility = Show(clients.Count > 0 || running > 0);
         NoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RegionsButton.IsEnabled=client!=null && !picking;
         DeliverySettings.IsEnabled=running==0;
@@ -138,6 +141,23 @@ public partial class OverlayPage : UserControl
     }
 
     void SelectedClient(object s, SelectionChangedEventArgs e) { UpdatePreviewStorage(); Update(); ShowMatch(); }
+    void GoToAccounts(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow main) main.PageClick(main.AccountsTab, e);
+    }
+
+    async void PickNumber(object sender, RoutedEventArgs e)
+    {
+        if (Selected is { Attached: false } client) await Pick(client, true, 0);
+    }
+
+    void OpenDiscord(object sender, RoutedEventArgs e)
+    {
+        LivePanel.Visibility = Visibility.Collapsed;
+        DiscordPanel.Visibility = Visibility.Visible;
+        DeliveryChanged(sender, e);
+    }
+
     void RefreshClick(object s, RoutedEventArgs e) => Sync(GameWindow.List());
     void FocusClient(object s, RoutedEventArgs e) => Selected?.Window.Focus();
     void HookChanged(object s, RoutedEventArgs e) => Hint.Visibility = Hook.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -354,7 +374,7 @@ public partial class OverlayPage : UserControl
         if ((phrases || triggers) && UseDiscord.IsChecked==true && !string.IsNullOrWhiteSpace(Hook.Password))
         {
             hook=Discord.Parse(Hook.Password);
-            if (hook==null) { Note("Check the Discord URL or turn off Use webhook in Alerts.",true); Hook.Focus(); return; }
+            if (hook==null) { OpenDiscord(this,new()); AlertsNote.Text="Check the Discord URL or turn off Use webhook."; Hook.Focus(); return; }
         }
         var options=new AlertOptions(KeepImages.IsChecked==true,hook!=null && UploadImages.IsChecked==true,
             Desktop.IsChecked==true ? DesktopNotify : null,Record,numberPing);

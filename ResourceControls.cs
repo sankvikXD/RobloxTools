@@ -79,7 +79,14 @@ public partial class ResourcePage
 
     internal void Section(Button button)
     {
-        foreach (var b in new[]{OverviewButton,HistoryButton,ManageButton,EventButton}) Paint(b,b==button);
+        foreach (var b in new[]{OverviewButton,HistoryButton,ManageButton,EventButton})
+        {
+            b.SetResourceReference(ForegroundProperty,b==button ? "accent" : "muted");
+            if (b==button) b.SetResourceReference(BackgroundProperty,"selection");
+            else b.ClearValue(BackgroundProperty);
+        }
+        Title.Text=button==OverviewButton ? "System overview" : button==HistoryButton ? "Client history" :
+            button==ManageButton ? "Resource settings" : "Event history";
         ProcessList.Visibility=SystemGraphs.Visibility=button==OverviewButton ? Visibility.Visible : Visibility.Collapsed;
         RamPanel.Visibility=button==HistoryButton ? Visibility.Visible : Visibility.Collapsed;
         ManagePanel.Visibility=button==ManageButton ? Visibility.Visible : Visibility.Collapsed;

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace RobloxTools;
@@ -26,6 +27,13 @@ public partial class MainWindow : Window
     {
         store = data ?? new ProfileStore();
         InitializeComponent();
+        TabPill.RenderTransform = tabOffset;
+        foreach (FrameworkElement view in new FrameworkElement[] {
+            Empty, Library, Session.Summary, Session.SetupPanel, Session.ActionsPanel, Session.ReportsPanel, Themes, DialogCard, SavedList, EntryEditor, FavoritesPanel, Nothing,
+            Overlay.Guide, Overlay.NoClients, Overlay.DiscordPanel, Overlay.Inspector, Overlay.RegionsPanel, Overlay.AlertsPanel, Overlay.RulesPanel,
+            MonitorPage.SystemGraphs, MonitorPage.ProcessList, MonitorPage.RamPanel,
+            MonitorPage.ManagePanel, MonitorPage.EventPanel
+        }) view.IsVisibleChanged += Reveal;
         InitLibrary();
         if (data==null) RememberSize(ProfileStore.Root);
         Themes.Folder=data==null ? ProfileStore.Root : null;
@@ -295,12 +303,53 @@ public partial class MainWindow : Window
         PageClick(ThemeButton,e);
     }
 
+    readonly TranslateTransform tabOffset = new();
+    int selectedTab;
+
+    static DoubleAnimation Transition(double from, double to, int milliseconds) =>
+        new(from, to, TimeSpan.FromMilliseconds(milliseconds)) {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+
+    static void Reveal(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true) AnimateView((FrameworkElement)sender);
+    }
+
+    static void AnimateView(FrameworkElement view)
+    {
+        if (!SystemParameters.ClientAreaAnimation) return;
+        var offset = new TranslateTransform();
+        view.RenderTransform = offset;
+        offset.BeginAnimation(TranslateTransform.YProperty, Transition(7, 0, 210));
+        view.BeginAnimation(OpacityProperty, Transition(.35, 1, 160));
+    }
+
+    void PositionTabs(object sender, SizeChangedEventArgs e) => MoveTab(false);
+
+    void MoveTab(bool animate)
+    {
+        TabPill.Visibility = ShowIf(selectedTab >= 0);
+        if (selectedTab < 0) return;
+        double width = TabStrip.ActualWidth / 4;
+        TabPill.Width = Math.Max(0, width - 6);
+        double start = tabOffset.X;
+        tabOffset.X = selectedTab * width;
+        tabOffset.BeginAnimation(TranslateTransform.XProperty,
+            animate && SystemParameters.ClientAreaAnimation ? Transition(start, selectedTab * width, 235) : null);
+    }
+
     internal void PageClick(object s, RoutedEventArgs e)
     {
         if (Themes.Visibility==Visibility.Visible && s!=ThemeButton) Themes.Revert();
         Themes.Visibility=ShowIf(s==ThemeButton);
         ThemeButton.SetResourceReference(ForegroundProperty,s==ThemeButton ? "accent" : "muted");
-        foreach (var tab in new[] { AccountsTab, OverlayTab, ResourcesTab, SessionTab }) tab.Tag = s == tab ? "on" : null;
+        Button[] tabs = [AccountsTab, OverlayTab, ResourcesTab, SessionTab];
+        foreach (var tab in tabs) tab.Tag = s == tab ? "on" : null;
+        int previous = selectedTab;
+        selectedTab = Array.FindIndex(tabs, tab => tab == s);
+        MoveTab(previous >= 0 && previous != selectedTab);
         Session.Visibility = ShowIf(s == SessionTab);
         Session.Refresh();
         Overlay.Visibility = ShowIf(s == OverlayTab);
@@ -471,8 +520,15 @@ public partial class MainWindow : Window
     void KeyPressed(object s, KeyEventArgs e)
     {
         if (Session.CaptureShortcut(e)) return;
+        if (e.Key == Key.F1 && Pages.IsEnabled)
+        {
+            ShowGuide(s, e);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && Modal.IsVisible) Cancel(s, e);
         else if (e.Key==Key.Escape && Themes.IsVisible) Themes.Done?.Invoke();
+        else if (e.Key==Key.Escape && EntryEditor.IsVisible && EntryRows.HasItems) CancelEntry(s,e);
         else if (e.Key==Key.Escape && ToolsPanel.IsVisible) CloseTools(s,e);
         else if (e.Key==Key.Escape && FavoritesPanel.IsVisible) HideFavorites(s,e);
         else if (e.Key == Key.Escape) playAttempt?.Cancel();
@@ -504,8 +560,44 @@ public partial class MainWindow : Window
         finally { busy = false; Confirm.IsEnabled = true; }
         if (done) Cancel(s, e);
     }
-    void HowTo(object s, RoutedEventArgs e) => Dialog("How to add an account",
-        "1. Click “Add account”, sign in to Roblox, then click “Link account”.\n\n2. Enter a Place ID and click “Play as” on the account you want. Use the globe to browse games or renew your sign-in.\n\n3. “Desktop app” uses the last account signed in to Player. Only choose it if you want that desktop session.");
+    void GameKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        ChooseProfile(sender, e);
+    }
+
+    void OpenSection(object sender, RoutedEventArgs e)
+    {
+        Button tab = ((Button)sender).Tag switch {
+            "Overlay" => OverlayTab, "Resources" => ResourcesTab, _ => SessionTab
+        };
+        PageClick(tab, e);
+        tab.Focus();
+    }
+
+    void ShowGuide(object sender, RoutedEventArgs e)
+    {
+        if (Overlay.IsVisible)
+            Dialog("Watch a Roblox window",
+                "Select a running window on the left.\n\nFor text alerts, enter a phrase in Watch text and click Attach to draw around the text.\n\nFor a counter, choose Track a number and select just the digits. Click Start client. Use Regions to add more areas. F8 stops all monitoring.");
+        else if (MonitorPage.IsVisible)
+            Dialog("Check performance",
+                "Overview shows system usage and open Roblox windows. Use Clients to inspect one window over time.\n\nMini keeps a small monitor on top while you play. Eco mode skips text scans when the image stays the same.");
+        else if (Session.IsVisible)
+            Dialog("Review your session",
+                "Open time shows how long each window has been open. OCR scans count text readings. Matches count detected phrases.\n\nUse Reports to review sessions or Quick actions to access common tasks.");
+        else if (Themes.IsVisible)
+            Dialog("Customize RobloxTools", "Choose a background theme and an accent color. The accent highlights buttons and the active tab.");
+        else if (FavoritesPanel.IsVisible)
+            Dialog("Favorite games", "Choose a saved game to use it with a linked account. Find more games from the Accounts page.");
+        else if (ToolsPanel.IsVisible)
+            Dialog("Account tools", "Quick Launch pairs a game with an account. Workspaces save a setup for later. Groups filter your account cards.\n\nPress Esc to return to your accounts.");
+        else HowTo(sender, e);
+    }
+
+    void HowTo(object s, RoutedEventArgs e) => Dialog("Play with a linked account",
+        "1. Click “Add account”, sign in to Roblox, then click “Link account”.\n\n2. Click “Find game” or paste a game link. Press Enter to choose an account, or click “Play as” on a card. “Web” opens its Roblox profile.\n\n3. “Desktop app” uses the last account signed in to Player. Only choose it if you want that desktop session.");
     string? SaveNew(Profile p)
     {
         if (store.Items.Any(a => a.UserId == p.UserId)) return "This account is already linked.";
@@ -601,6 +693,14 @@ public partial class MainWindow : Window
         catch (FormatException) { InvalidPlace(); return false; }
         if (placeId > 0) return true;
         Place.Focus();
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            var nudge = new TranslateTransform();
+            PlaceField.RenderTransform = nudge;
+            nudge.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, 4, TimeSpan.FromMilliseconds(85)) {
+                AutoReverse = true, FillBehavior = FillBehavior.Stop
+            });
+        }
         PlaceHint.Text = "Enter a Place ID or game link to play";
         GameLabel.Text = "Choose a game first";
         showLaunchResultUntil = DateTime.UtcNow.AddSeconds(6);

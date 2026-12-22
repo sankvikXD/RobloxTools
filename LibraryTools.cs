@@ -103,7 +103,17 @@ public partial class MainWindow
         ToolsPanel.Visibility=Visibility.Visible;
         Library.Visibility=Empty.Visibility=Visibility.Collapsed;
         foreach (Button button in ToolTabs.Children)
-            button.Style=(Style)FindResource((string)button.Tag==section ? "primary" : "ghost");
+        {
+            bool active = (string)button.Tag == section;
+            button.SetResourceReference(ForegroundProperty, active ? "accent" : "muted");
+            if (active) button.SetResourceReference(BackgroundProperty, "selection");
+            else button.ClearValue(BackgroundProperty);
+        }
+        ToolSection.Text = section switch {
+            "Quick" => "Quick Launch", "Games" => "Game search", "Servers" => "Private servers",
+            "Backup" => "Settings backup", _ => section
+        };
+        AnimateView(ToolBody);
         Discovery.Visibility=ShowIf(section=="Games");
         CollectionPanel.Visibility=ShowIf(section is not ("Games" or "Backup"));
         BackupPanel.Visibility=ShowIf(section=="Backup");
@@ -114,7 +124,7 @@ public partial class MainWindow
         MemberPanel.Visibility=ShowIf(section!="Servers");
         ClearFilter.Visibility=ShowIf(section=="Groups");
         WorkspaceHint.Visibility=ShowIf(section=="Workspaces");
-        CollectionTitle.Text=section switch { "Servers"=>"Private servers", "Quick"=>"Pinned shortcuts", _=>section };
+        ResetGroup.Visibility=ShowIf(section=="Groups");
         if (section=="Backup")
         {
             Invite.Clear();
@@ -128,7 +138,7 @@ public partial class MainWindow
             return;
         }
         RefreshEntries();
-        NewEntry(sender,e);
+        ShowCollection();
         if (section=="Quick" && loadedGames)
             foreach (var game in games.Where(g=>g.Name==$"Place {g.Id}").ToArray()) _=LoadCover(game);
     }
@@ -149,12 +159,34 @@ public partial class MainWindow
         if (section=="Quick")
             foreach (var item in visible) item.ShortcutInfo=ShortcutDescription(item);
         EntryRows.ItemsSource=visible;
-        NoEntries.Visibility=ShowIf(visible.Length==0);
+        CollectionTitle.Text=$"Saved  ·  {visible.Length}";
         SaveEntryButton.IsEnabled=!libraryError;
     }
 
-    void NewEntry(object sender,RoutedEventArgs e)=>FillEntry(null);
-    void EditEntry(object sender,RoutedEventArgs e)=>FillEntry((SavedEntry)((Button)sender).DataContext);
+    void ShowCollection()
+    {
+        FillEntry(null);
+        SavedList.Visibility=ShowIf(EntryRows.HasItems);
+        EntryEditor.Visibility=ShowIf(!EntryRows.HasItems);
+    }
+
+    void CancelEntry(object sender,RoutedEventArgs e)
+    {
+        DestinationPopup.IsOpen=false;
+        ShowCollection();
+    }
+
+    void NewEntry(object sender,RoutedEventArgs e)=>OpenEditor(null);
+    void EditEntry(object sender,RoutedEventArgs e)=>OpenEditor((SavedEntry)((Button)sender).DataContext);
+
+    void OpenEditor(SavedEntry? item)
+    {
+        FillEntry(item);
+        SavedList.Visibility=Visibility.Collapsed;
+        EntryEditor.Visibility=Visibility.Visible;
+        EntryName.Focus();
+        EntryName.SelectAll();
+    }
     void NameChanged(object sender,TextChangedEventArgs e)=>NameHint.Visibility=ShowIf(EntryName.Text.Length==0);
 
     void FillEntry(SavedEntry? item)
@@ -162,6 +194,12 @@ public partial class MainWindow
         editingEntry=item;
         string kind=section switch { "Groups"=>"group", "Servers"=>"server", "Quick"=>"shortcut", _=>"workspace" };
         EditorHeading.Text=(item==null ? "New " : "Edit ")+kind;
+        BackToList.Visibility=ShowIf(EntryRows.HasItems);
+        CreateEntry.Content="+ New "+kind;
+        NameHint.Text=section switch {
+            "Groups"=>"Group name, e.g. Main accounts", "Servers"=>"Server name, e.g. Friends only",
+            "Quick"=>"Shortcut name, e.g. Daily rewards", _=>"Workspace name, e.g. Evening setup"
+        };
         EntryName.Text=item?.Name??"";
         Invite.Clear();
         InviteHint.Text=item==null ? "Paste a Roblox server share URL or game link with a private server code." :
@@ -173,24 +211,24 @@ public partial class MainWindow
         foreach (var p in store.Items)
         {
             var check=new CheckBox { Content=p.Handle,Tag=p.Id,IsChecked=selected.Contains(p.Id),HorizontalContentAlignment=HorizontalAlignment.Stretch,
-                Style=(Style)FindResource("switch"),Margin=new(0,4,0,5) };
+                Style=(Style)FindResource("memberOption"),Margin=new(0,2,4,2) };
             if (section=="Quick")
             {
-                check.Margin=new(0,2,0,2);
+
                 check.IsChecked=selected.Count==1 && selected.Contains(p.Id);
                 check.Checked+=SelectOneProfile;
             }
             MemberRows.Children.Add(check);
         }
         if (section=="Quick") PrepareDestinations(item);
-        string destinationName=selectedServer?.Name??(Place.Text.Trim().Length==0 ? "No place selected" : "Current game");
-        WorkspaceHint.Text=$"{destinationName}  ·  {Overlay.Clients.Count} windows";
+        string destinationName=selectedServer?.Name??(Place.Text.Trim().Length==0 ? "No game selected" : "Current game");
+        WorkspaceHint.Text=$"{destinationName}  ·  {Overlay.Clients.Count} windows  ·  Include these accounts";
         ToolNote.Text=libraryError ? "Unable to read library.dpapi. Saving is disabled to protect existing data." : section switch
         {
             "Quick"=>"Choose a game and one account, or select a workspace. Saved shortcuts also appear in the tray.",
             "Groups"=>"Choose accounts for a folder. An account can belong to several groups.",
             "Servers"=>"Select an invite, then choose Play on a card. Roblox opens inside that profile. Links are encrypted locally.",
-            _=>"Saves the selected accounts, current game or server, resource settings, window layout and applied OCR rules. Restore does not launch games."
+            _=>"Save accounts, game, window layout, resource settings and OCR rules. Restore won’t start games."
         };
     }
 
@@ -232,7 +270,7 @@ public partial class MainWindow
         catch (InvalidOperationException ex) { ToolNote.Text=ex.Message; return; }
         var saved=new SavedEntry(editingEntry?.Id??Guid.NewGuid(),name,members,link,setup,quick);
         if (!Commit([saved,..entries.Where(x=>x.Id!=saved.Id)])) return;
-        FillEntry(null);
+        ShowCollection();
         ToolNote.Text=$"Saved {name}.";
     }
 
@@ -244,7 +282,7 @@ public partial class MainWindow
         if (entries.Any(x=>x.Desk?.ServerId==item.Id))
         { ToolNote.Text="This server is used by a workspace. Replace or remove that workspace first."; return; }
         Dialog("Delete "+item.Name+"?","This removes the saved entry only. Linked accounts stay on this PC.","Delete",()=>{
-            if (Commit(entries.Where(x=>x.Id!=item.Id).ToArray())) FillEntry(null);
+            if (Commit(entries.Where(x=>x.Id!=item.Id).ToArray())) ShowCollection();
             return Task.FromResult(true);
         });
     }

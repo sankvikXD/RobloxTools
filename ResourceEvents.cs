@@ -89,7 +89,7 @@ public partial class ResourcePage
         if (overlay?.UseDiscord.IsChecked!=true)
         {
             NotifyExit.IsChecked=false;
-            ExitInfo.Text="Enable Use webhook in Overlay → Alerts first.";
+            ExitInfo.Text="Enable Use webhook in Overlay → Discord first.";
             return;
         }
         destination=Discord.Parse(overlay.Hook.Password);

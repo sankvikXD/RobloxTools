@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1
+
+- Updated navigation with icons, a sliding tab highlight and consistent spacing across all four tabs.
+- Added a welcome screen, F1 help for each page and Enter to choose an account from the game field.
+- Updated Accounts with game selection above profiles, a shortcut to clear filters and a sidebar for all six account tools.
+- Updated Overlay with direct number tracking and a dedicated Discord page for the webhook, mentions and screenshot delivery.
+- Updated Resources and Session with navigation that moves above the dashboard in smaller windows.
+- Updated Graphite, account cards, session statistics and shared controls.
+- Added short transitions for pages, dialogs, buttons and switches that respect the Windows animation setting.
+
 ## 1.3.0
 
 ### Accounts and game search

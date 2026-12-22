@@ -136,7 +136,7 @@ public partial class SessionPage
         if (sending || lifetime.IsCancellationRequested) return;
         var hook=Discord.Parse(overlay.Hook.Password);
         if (overlay.UseDiscord.IsChecked!=true || hook==null)
-        { ReportNote.Text="Enable Use webhook in Overlay → Alerts and enter a valid Discord webhook."; return; }
+        { ReportNote.Text="Enable Use webhook in Overlay → Discord and enter a valid Discord webhook."; return; }
         if (latest==null) { ReportNote.Text="Waiting for resource readings. Try again shortly."; return; }
         using var request=new CancellationTokenSource();
         testSend=request;
@@ -159,7 +159,7 @@ public partial class SessionPage
         if (!int.TryParse(ReportMinutes.Text,out int minutes) || minutes is <1 or >1440)
         { ReportNote.Text="Enter an interval of 1–1440 minutes."; return; }
         if (overlay.UseDiscord.IsChecked!=true || Discord.Parse(overlay.Hook.Password)==null)
-        { ReportNote.Text="Enable Use webhook in Overlay → Alerts and enter a valid Discord webhook."; return; }
+        { ReportNote.Text="Enable Use webhook in Overlay → Discord and enter a valid Discord webhook."; return; }
         schedule=new();
         intervalMs=minutes*60000L;
         due=Environment.TickCount64+intervalMs;

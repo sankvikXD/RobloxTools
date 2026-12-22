@@ -10,22 +10,25 @@
 
   </ResourceDictionary>
  </UserControl.Resources>
+ <local:SectionLayout>
+  <UniformGrid>
+   <Button x:Name="OverviewButton" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE9D9;" Content="Overview" Click="OverviewClick"/>
+   <Button x:Name="HistoryButton" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE7F4;" Content="Clients" Click="ToggleHistory"/>
+   <Button x:Name="ManageButton" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE9E9;" Content="Manage" Click="ToggleManage"/>
+   <Button x:Name="EventButton" Style="{StaticResource sectionLink}" TextSearch.Text="&#xE81C;" Content="Events" Click="ToggleEvents"/>
+  </UniformGrid>
  <Grid>
   <Grid.RowDefinitions>
-   <RowDefinition Height="30"/><RowDefinition Height="1*" MinHeight="130" MaxHeight="230"/>
-   <RowDefinition Height="1.1*" MinHeight="134"/><RowDefinition Height="42"/>
+   <RowDefinition Height="30"/><RowDefinition Height="1*" MinHeight="118" MaxHeight="230"/>
+   <RowDefinition Height="1.1*" MinHeight="122"/><RowDefinition Height="42"/>
   </Grid.RowDefinitions>
   <DockPanel>
    <CheckBox x:Name="Eco" Style="{StaticResource switch}" Content="Eco mode" DockPanel.Dock="Right" VerticalAlignment="Center" Cursor="Hand" Checked="EcoChanged" Unchecked="EcoChanged"
              ToolTip="Skip OCR on unchanged regions and compress idle previews in memory. Keeps checking for changes at the normal rate." AutomationProperties.Name="Eco mode">
    </CheckBox>
-   <Button x:Name="EventButton" DockPanel.Dock="Right" Content="Events" Click="ToggleEvents" Height="28" Padding="10,0" Margin="6,0,14,0" FontSize="12"/>
-   <Button x:Name="ManageButton" DockPanel.Dock="Right" Content="Manage" Click="ToggleManage" Height="28" Padding="10,0" Margin="6,0,0,0" FontSize="12"/>
-   <Button x:Name="HistoryButton" DockPanel.Dock="Right" Content="Clients" Height="28" Padding="10,0" Margin="6,0,0,0" FontSize="12" Click="ToggleHistory"/>
-   <Button x:Name="OverviewButton" DockPanel.Dock="Right" Content="Overview" Height="28" Padding="10,0" Click="OverviewClick" FontSize="12"/>
-   <Button x:Name="MiniButton" DockPanel.Dock="Right" Content="Mini" Click="ToggleMini" Height="28" Padding="9,0" Margin="0,0,6,0" FontSize="12" ToolTip="Toggle always-on-top Mini Monitor"/>
-   <Button x:Name="RangeButton" DockPanel.Dock="Right" Style="{StaticResource ghost}" Content="1 min  ↻" Height="28" Margin="0,0,6,0" FontSize="12" Click="ChangeRange" ToolTip="Cycle chart history between 1, 5 and 15 minutes"/>
-   <TextBlock x:Name="Title" Text="Resources" Style="{StaticResource h1}"/>
+   <Button x:Name="MiniButton" DockPanel.Dock="Right" Content="Mini Monitor" Click="ToggleMini" Height="28" Padding="9,0" Margin="0,0,14,0" FontSize="12" ToolTip="Toggle always-on-top Mini Monitor"/>
+   <Button x:Name="RangeButton" Padding="5,0" DockPanel.Dock="Right" Style="{StaticResource ghost}" Content="1 min  ↻" Height="28" Margin="0,0,6,0" FontSize="12" Click="ChangeRange" ToolTip="Cycle chart history between 1, 5 and 15 minutes"/>
+   <TextBlock x:Name="Title" TextTrimming="CharacterEllipsis" Text="Resources" Style="{StaticResource h1}"/>
   </DockPanel>
   <Grid x:Name="SystemGraphs" Grid.Row="1" Margin="0,9,0,11">
    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -278,4 +281,5 @@
    <TextBlock x:Name="Detail" Style="{StaticResource caption}" TextWrapping="Wrap" Text="Set an alert for each Player process."/>
   </DockPanel>
  </Grid>
+ </local:SectionLayout>
 </UserControl>
